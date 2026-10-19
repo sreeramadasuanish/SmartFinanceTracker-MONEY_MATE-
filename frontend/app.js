@@ -1,7 +1,10 @@
 "use strict";
 
 const API = "/api";
-const PALETTE = ["#E69F00", "#56B4E9", "#CC79A7", "#0072B2", "#F0E442", "#009E73", "#D55E00", "#666666"];
+const PALETTE = [
+  "var(--chart-orange)", "var(--chart-sky)", "var(--chart-purple)", "var(--chart-blue)",
+  "var(--chart-yellow)", "var(--chart-green)", "var(--chart-red)", "var(--chart-grey)"
+];
 const state = { screen: "home", categories: [], file: null, uploadBusy: false, insightsMonth: "" };
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => Array.from(parent.querySelectorAll(selector));
@@ -14,8 +17,23 @@ function escapeHtml(value) {
 
 function money(value) {
   return new Intl.NumberFormat("en-IN", {
-    style: "currency", currency: "INR", maximumFractionDigits: 0
+    style: "currency", currency: "INR", maximumFractionDigits: 2
   }).format(Number(value || 0));
+}
+
+function chartAxisMoney(value) {
+  const amount = Number(value || 0);
+  const unit = amount >= 10_000_000
+    ? { divisor: 10_000_000, suffix: "Cr" }
+    : amount >= 100_000
+      ? { divisor: 100_000, suffix: "L" }
+      : amount >= 1_000
+        ? { divisor: 1_000, suffix: "k" }
+        : null;
+  if (!unit) return money(amount);
+  const scaled = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 })
+    .format(amount / unit.divisor);
+  return `₹${scaled}${unit.suffix}`;
 }
 
 function readableDate(value) {
@@ -31,6 +49,16 @@ function formatMonth(value) {
   return new Date(year, month - 1).toLocaleDateString("en-IN", {
     month: "long", year: "numeric"
   });
+}
+
+function statusMarkup(status) {
+  const labels = {
+    auto: ["✓", "Auto"],
+    soft: ["~", "Soft suggestion"],
+    unverified: ["!", "Unverified"]
+  };
+  const [icon, label] = labels[status] || ["•", status || "Unverified"];
+  return `<span class="status-pill status-${escapeHtml(status)}"><span class="status-icon" aria-hidden="true">${icon}</span>${escapeHtml(label)}</span>`;
 }
 
 async function request(path, options = {}) {
@@ -51,6 +79,52 @@ function announce(message, isError = false) {
   notice.classList.toggle("is-error", isError);
   notice.hidden = !message;
   if (message) window.setTimeout(() => { if (notice.textContent === message) notice.hidden = true; }, 6000);
+}
+
+const PROFILE_STORAGE_KEY = "smartFinanceTracker.profileName";
+let profileName = "Demo user";
+
+function renderProfileName() {
+  $("#profile-name").textContent = profileName;
+  $("#profile-avatar").textContent = Array.from(profileName.trim())[0]?.toLocaleUpperCase("en-IN") || "D";
+  $("#profile-open").setAttribute("aria-label", `Edit profile for ${profileName}`);
+}
+
+function setupProfile() {
+  try {
+    profileName = localStorage.getItem(PROFILE_STORAGE_KEY)?.trim() || "Demo user";
+  } catch {
+    announce("Profile storage is unavailable. You can still use all finance screens.", true);
+  }
+  renderProfileName();
+
+  const dialog = $("#profile-dialog");
+  $("#profile-open").addEventListener("click", () => {
+    $("#profile-name-input").value = profileName === "Demo user" ? "" : profileName;
+    dialog.showModal();
+    $("#profile-name-input").focus();
+  });
+  $("#profile-cancel").addEventListener("click", () => dialog.close());
+  $("#profile-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const name = $("#profile-name-input").value.trim();
+    if (!name) {
+      $("#profile-name-input").setCustomValidity("Enter a name to save your profile.");
+      $("#profile-name-input").reportValidity();
+      $("#profile-name-input").setCustomValidity("");
+      return;
+    }
+    try {
+      localStorage.setItem(PROFILE_STORAGE_KEY, name);
+    } catch {
+      announce("Could not save your profile in this browser. Check browser storage settings.", true);
+      return;
+    }
+    profileName = name;
+    renderProfileName();
+    dialog.close();
+    announce("Profile name saved in this browser.");
+  });
 }
 
 function setScreen(screen) {
@@ -87,25 +161,139 @@ async function loadScreen(screen) {
 }
 
 async function loadHome() {
-  const [transactions, queue, insights] = await Promise.all([
-    request("/transactions"), request("/review-queue"), request("/insights")
+  const [transactions, queue, insights, budgets] = await Promise.all([
+    request("/transactions"), request("/review-queue"), request("/insights"), request("/budgets")
   ]);
   $("#home-spend").textContent = money(insights.totalSpend);
   $("#home-spend-month").textContent = insights.month ? `· ${formatMonth(insights.month)}` : "";
   $("#home-transactions").textContent = transactions.length.toLocaleString("en-IN");
   $("#home-review").textContent = queue.length.toLocaleString("en-IN");
   $("#review-count").textContent = queue.length.toLocaleString("en-IN");
+  renderHomeBudgetSummary(budgets, transactions, insights.month);
+  renderSavingsSuggestion(budgets, transactions, insights);
   $("#home-recent").innerHTML = transactions.length
     ? transactions.slice(0, 5).map(transactionRow).join("")
     : '<p class="empty-state">No transactions yet. Upload a bank CSV to get started.</p>';
 }
 
+function monthTransactions(transactions, month) {
+  return month ? transactions.filter(item => String(item.txnDate || "").startsWith(`${month}-`)) : [];
+}
+
+function budgetUsage(budget, transactions, month) {
+  const monthRows = monthTransactions(transactions, month);
+  let rows = monthRows;
+  let periodLabel = month ? formatMonth(month) : "No transaction period";
+
+  if (budget.period === "weekly" && monthRows.length) {
+    const latestDate = monthRows.reduce((latest, item) =>
+      String(item.txnDate) > latest ? String(item.txnDate) : latest, String(monthRows[0].txnDate));
+    const end = new Date(`${latestDate}T00:00:00Z`);
+    const start = new Date(end);
+    start.setUTCDate(start.getUTCDate() - 6);
+    const firstDay = start.toISOString().slice(0, 10);
+    rows = monthRows.filter(item => String(item.txnDate) >= firstDay && String(item.txnDate) <= latestDate);
+    periodLabel = `${readableDate(firstDay)} – ${readableDate(latestDate)}`;
+  }
+
+  const spentCents = rows.reduce((total, item) =>
+    Number(item.categoryId) === Number(budget.categoryId)
+      ? total + Math.round(Number(item.amount || 0) * 100)
+      : total, 0);
+  const spent = spentCents / 100;
+  const limit = Math.round(Number(budget.limit || 0) * 100) / 100;
+  const percentage = limit > 0 ? spent / limit * 100 : 0;
+  return { spent, limit, percentage, remaining: limit - spent, periodLabel };
+}
+
+function budgetStatus(usage) {
+  if (usage.spent > usage.limit) return { className: "is-over", label: "Over budget" };
+  if (usage.spent === usage.limit) return { className: "is-near", label: "At limit" };
+  if (usage.percentage >= 80) return { className: "is-near", label: "Near limit" };
+  return { className: "", label: "Within limit" };
+}
+
+function budgetProgressMarkup(budget, usage, allowDelete = false) {
+  const status = budgetStatus(usage);
+  const boundedPercent = Math.max(0, Math.min(100, usage.percentage));
+  const period = budget.period === "weekly" ? "Weekly" : "Monthly";
+  const balanceLabel = usage.remaining < 0 ? "Over by" : "Remaining";
+  const balance = usage.remaining < 0 ? Math.abs(usage.remaining) : usage.remaining;
+  return `<article class="budget-item ${status.className}">
+    <div class="budget-item-head"><div class="budget-item-info"><p class="budget-item-name">${escapeHtml(budget.categoryName)}</p><span class="budget-item-period">${period} limit · ${escapeHtml(usage.periodLabel)}</span></div>
+      <div class="budget-actions"><strong class="budget-limit">Limit ${escapeHtml(money(usage.limit))}</strong>${allowDelete ? `<button class="icon-button delete-budget" type="button" data-category="${Number(budget.categoryId)}" aria-label="Delete ${escapeHtml(budget.categoryName)} budget">Remove</button>` : ""}</div>
+    </div>
+    <div class="budget-detail"><span>Spent <strong>${escapeHtml(money(usage.spent))}</strong></span><span>${balanceLabel} <strong>${escapeHtml(money(balance))}</strong></span></div>
+    <div class="budget-progress"><div class="budget-meter" role="meter" aria-label="${escapeHtml(budget.categoryName)} budget used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${boundedPercent.toFixed(0)}"><span style="--confidence:${boundedPercent}%"></span></div><span class="budget-state ${status.className}">${escapeHtml(status.label)}</span></div>
+  </article>`;
+}
+
+function renderBudgetProgress(budgets, transactions, month, labelElement) {
+  labelElement.textContent = month
+    ? `Progress from transactions in ${formatMonth(month)}. Weekly budgets use the latest recorded 7-day window.`
+    : "Upload transactions to see budget progress.";
+  return budgets.map(budget => ({
+    budget,
+    usage: budgetUsage(budget, transactions, month)
+  }));
+}
+
+function renderHomeBudgetSummary(budgets, transactions, month) {
+  const target = $("#home-budget-summary");
+  renderBudgetProgress(budgets, transactions, month, $("#home-budget-period"));
+  if (!budgets.length) {
+    target.innerHTML = '<p class="empty-state">No budgets set yet. Add a category limit on the Budgets screen to track spending against a target.</p><button class="button button-secondary" data-go="budgets">Set a budget</button>';
+    $$("[data-go='budgets']", target).forEach(button => button.addEventListener("click", () => setScreen(button.dataset.go)));
+    return;
+  }
+  const progress = budgets.map(budget => ({ budget, usage: budgetUsage(budget, transactions, month) }));
+  target.innerHTML = progress.map(({ budget, usage }) => budgetProgressMarkup(budget, usage)).join("");
+}
+
+function renderSavingsSuggestion(budgets, transactions, insights) {
+  const target = $("#home-savings");
+  const monthlyRows = monthTransactions(transactions, insights.month);
+  if (!monthlyRows.length) {
+    target.innerHTML = '<p class="empty-state">Upload transactions to get a savings suggestion based on your spending.</p>';
+    return;
+  }
+
+  const totals = new Map();
+  monthlyRows.forEach(item => {
+    const category = item.categoryName || "Uncategorized";
+    totals.set(category, (totals.get(category) || 0) + Math.round(Number(item.amount || 0) * 100));
+  });
+  const discretionary = [...totals.entries()]
+    .filter(([category, amount]) =>
+      !["transfer", "uncategorized"].includes(category.toLowerCase()) && amount > 0)
+    .sort((left, right) => right[1] - left[1])[0];
+  if (!discretionary) {
+    target.innerHTML = '<p class="empty-state">There is not enough categorized spending yet to suggest a savings target.</p>';
+    return;
+  }
+
+  const [category, spentCents] = discretionary;
+  const spent = spentCents / 100;
+  const budget = budgets.find(item =>
+    item.categoryName.toLowerCase() === category.toLowerCase() && item.period === "monthly");
+  const usage = budget ? budgetUsage(budget, transactions, insights.month) : null;
+  const overBudget = usage && usage.spent > usage.limit;
+  const targetSpend = overBudget ? usage.limit : Math.round(spent * 0.9 * 100) / 100;
+  const targetSaving = Math.max(0, Math.round((spent - targetSpend) * 100) / 100);
+  const suggestion = overBudget
+    ? `It was ${escapeHtml(money(usage.spent - usage.limit))} over its monthly limit. For next month, stay within the existing ${escapeHtml(money(usage.limit))} limit; that would leave about ${escapeHtml(money(targetSaving))} unspent compared with this month.`
+    : `A practical next-month target is 10% less, about ${escapeHtml(money(targetSpend))}, which would leave about ${escapeHtml(money(targetSaving))} unspent compared with this month.${budget
+      ? ` The current monthly limit is ${escapeHtml(money(budget.limit))}.`
+      : ` Consider setting a monthly limit for ${escapeHtml(category)}.`}`;
+  target.innerHTML = `<p class="recommendation-copy">In ${escapeHtml(formatMonth(insights.month))}, your highest non-transfer category was <strong>${escapeHtml(category)}</strong> at <strong>${escapeHtml(money(spent))}</strong>. ${suggestion}</p>`;
+}
+
 function transactionRow(item) {
   return `<article class="transaction-row">
-    <span class="category-dot" style="background:${escapeHtml(item.categoryColor || "#007C78")}" aria-hidden="true"></span>
+    <span class="category-dot" style="background:${escapeHtml(item.categoryColor || "var(--navy)")}" aria-hidden="true"></span>
     <div class="transaction-main"><p class="transaction-description">${escapeHtml(item.rawDescription)}</p>
       <div class="transaction-meta"><span>${escapeHtml(item.categoryName || "Uncategorized")}</span><span aria-hidden="true">·</span><span>${escapeHtml(readableDate(item.txnDate))}</span>
-      <span class="status-pill status-${escapeHtml(item.status)}">${escapeHtml(item.status)}</span></div></div>
+      ${statusMarkup(item.status)}</div></div>
     <strong class="transaction-amount">${escapeHtml(money(item.amount))}</strong>
   </article>`;
 }
@@ -118,12 +306,13 @@ async function loadHistory() {
 }
 
 function transactionTable(items, review) {
-  const header = `<div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Category</th><th scope="col">Amount</th><th scope="col">Confidence</th>${review ? "<th scope=\"col\">Your choice</th>" : "<th scope=\"col\">Status</th>"}</tr></thead><tbody>`;
+  const header = `<div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Category</th><th class="money-heading" scope="col">Amount</th><th scope="col">Confidence</th>${review ? "<th scope=\"col\">Status</th><th scope=\"col\">Your choice</th>" : "<th scope=\"col\">Status</th>"}</tr></thead><tbody>`;
   const rows = items.map(item => `<tr>
     <td>${escapeHtml(readableDate(item.txnDate))}</td><td>${escapeHtml(item.rawDescription)}</td>
-    <td>${escapeHtml(item.categoryName || "Uncategorized")}</td><td>${escapeHtml(money(item.amount))}</td>
-    <td>${Math.round(Number(item.confidenceScore || 0) * 100)}%</td>
-    <td>${review ? `<form class="review-controls" data-id="${Number(item.id)}"><label class="sr-only" for="category-${Number(item.id)}">Correct category for ${escapeHtml(item.rawDescription)}</label><select id="category-${Number(item.id)}" name="categoryId" required>${categoryOptions(item.categoryId)}</select><button class="button button-secondary" type="submit">Save</button></form>` : `<span class="status-pill status-${escapeHtml(item.status)}">${escapeHtml(item.status)}</span>`}</td>
+    <td>${escapeHtml(item.categoryName || "Uncategorized")}</td><td class="money-cell">${escapeHtml(money(item.amount))}</td>
+    <td class="${review ? "confidence-cell" : ""}">${review ? `<div class="confidence-display"><div class="confidence-meter" role="meter" aria-label="Classification confidence for ${escapeHtml(item.rawDescription)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Number(item.confidenceScore || 0) * 100)}"><span style="--confidence:${Math.max(0, Math.min(100, Number(item.confidenceScore || 0) * 100))}%"></span></div><span class="confidence-value">${Math.round(Number(item.confidenceScore || 0) * 100)}%</span></div>` : `${Math.round(Number(item.confidenceScore || 0) * 100)}%`}</td>
+    ${review ? `<td>${statusMarkup(item.status)}</td>` : ""}
+    <td>${review ? `<form class="review-controls" data-id="${Number(item.id)}"><label class="sr-only" for="category-${Number(item.id)}">Correct category for ${escapeHtml(item.rawDescription)}</label><select id="category-${Number(item.id)}" name="categoryId" required>${categoryOptions(item.categoryId)}</select><button class="button button-secondary" type="submit">Save</button></form>` : statusMarkup(item.status)}</td>
   </tr>`).join("");
   return `${header}${rows}</tbody></table></div>`;
 }
@@ -151,7 +340,7 @@ async function loadReview() {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ categoryId })
       });
-      announce("Category saved. Thanks for helping MoneyMate learn.");
+      announce("Category saved. Your correction has been recorded.");
       await loadReview();
     } catch (error) { announce(error.message, true); }
   }));
@@ -172,49 +361,57 @@ function moneyFromArc(angle) { return money((angle / (Math.PI * 2)) * pieTotal);
 function drawPie(categories) {
   const svg = $("#pie-chart");
   const legend = $("#pie-legend");
+  const description = '<title id="pie-title">Spending by category</title><desc id="pie-desc">Category amounts are shown in the adjacent table with percentage shares.</desc>';
   const data = categories.filter(item => Number(item.amount) > 0);
   pieTotal = data.reduce((sum, item) => sum + Number(item.amount), 0);
   if (!data.length) {
-    svg.innerHTML = '<title id="pie-title">No category totals yet</title><text x="130" y="110" text-anchor="middle" class="chart-axis">No transaction data yet</text>';
+    svg.innerHTML = `${description}<text x="130" y="110" text-anchor="middle" class="chart-axis">No transaction data yet</text>`;
     legend.innerHTML = "";
     return;
   }
   let angle = -Math.PI / 2;
-  svg.innerHTML = data.map((item, index) => {
+  svg.innerHTML = description + data.map((item, index) => {
     const next = angle + (Number(item.amount) / pieTotal) * Math.PI * 2;
     const path = pieSlice(130, 110, 83, angle, next, PALETTE[index % PALETTE.length]);
     angle = next;
-    return path;
-  }).join("") + '<circle cx="130" cy="110" r="48" fill="#fffefa"></circle>' +
-    `<text x="130" y="106" text-anchor="middle" class="chart-axis">TOTAL</text><text x="130" y="124" text-anchor="middle" class="chart-axis">${escapeHtml(money(pieTotal))}</text>`;
+    return path.replace("<path ", `<path stroke="var(--navy)" stroke-width="1.25" aria-label="${escapeHtml(item.category)}: ${escapeHtml(money(item.amount))}" `);
+  }).join("") + '<circle cx="130" cy="110" r="48" fill="var(--paper)"></circle>' +
+    `<text x="130" y="104" text-anchor="middle" class="chart-axis">TOTAL</text><text x="130" y="127" text-anchor="middle" class="chart-total">${escapeHtml(money(pieTotal))}</text>`;
   legend.innerHTML = data.map((item, index) => `<span class="legend-item"><i class="legend-swatch" style="background:${PALETTE[index % PALETTE.length]}" aria-hidden="true"></i>${escapeHtml(item.category)}</span>`).join("");
 }
 
 function drawBars(months) {
   const svg = $("#bar-chart");
+  const description = '<title id="bar-title">Monthly spending</title><desc id="bar-desc">Monthly totals are shown in the adjacent table.</desc>';
   const data = months || [];
   if (!data.length) {
-    svg.innerHTML = '<title id="bar-title">No monthly totals yet</title><text x="260" y="125" text-anchor="middle" class="chart-axis">No transaction data yet</text>';
+    svg.innerHTML = `${description}<text x="260" y="125" text-anchor="middle" class="chart-axis">No transaction data yet</text>`;
     return;
   }
   const max = Math.max(...data.map(item => Number(item.amount)), 1);
-  const left = 45, right = 505, top = 22, bottom = 205;
+  const left = 82, right = 505, top = 25, bottom = 190;
   const chartHeight = bottom - top, chartWidth = right - left;
-  const step = chartWidth / data.length, barWidth = Math.min(35, step * .54);
+  const step = chartWidth / data.length, barWidth = Math.min(38, step * .58);
   let output = "";
   [0, .5, 1].forEach(fraction => {
     const y = bottom - chartHeight * fraction;
-    output += `<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" class="chart-grid-line"></line><text x="${left - 7}" y="${y + 4}" text-anchor="end" class="chart-axis">${escapeHtml(money(max * fraction))}</text>`;
+    output += `<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" class="chart-grid-line"></line><text x="${left - 7}" y="${y + 4}" text-anchor="end" class="chart-axis">${escapeHtml(chartAxisMoney(max * fraction))}</text>`;
   });
   data.forEach((item, index) => {
     const amount = Number(item.amount);
     const height = chartHeight * amount / max;
     const x = left + step * index + (step - barWidth) / 2;
     const [year, month] = String(item.month).split("-");
-    const label = new Date(Number(year), Number(month) - 1).toLocaleDateString("en-IN", { month: "short" });
-    output += `<rect x="${x}" y="${bottom - height}" width="${barWidth}" height="${height}" rx="4" fill="${PALETTE[(index + 5) % PALETTE.length]}"><title>${escapeHtml(item.month)}: ${escapeHtml(money(amount))}</title></rect><text x="${x + barWidth / 2}" y="${bottom + 20}" text-anchor="middle" class="chart-axis">${escapeHtml(label)}</text>`;
+    const label = new Date(Number(year), Number(month) - 1).toLocaleDateString("en-IN", { month: "short", year: "2-digit" });
+    output += `<rect x="${x}" y="${bottom - height}" width="${barWidth}" height="${height}" fill="var(--navy)"><title>${escapeHtml(formatMonth(item.month))}: ${escapeHtml(money(amount))}</title></rect><text x="${x + barWidth / 2}" y="${bottom + 20}" text-anchor="middle" class="chart-axis">${escapeHtml(label)}</text>`;
   });
-  svg.innerHTML = output;
+  svg.innerHTML = description + output;
+}
+
+function insightTable(caption, columnHeading, rows, extraHeading = "") {
+  const columnCount = extraHeading ? 3 : 2;
+  const body = rows || `<tr><td colspan="${columnCount}">No transaction data yet</td></tr>`;
+  return `<div class="table-wrap"><table><caption class="sr-only">${caption}</caption><thead><tr><th scope="col">${columnHeading}</th><th class="money-heading" scope="col">Total</th>${extraHeading ? `<th scope="col">${extraHeading}</th>` : ""}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 async function loadInsights(month = "") {
@@ -229,21 +426,37 @@ async function loadInsights(month = "") {
   monthSelect.disabled = !(data.availableMonths || []).length;
   drawPie(data.categoryTotals || []);
   drawBars(data.monthlyTrend || []);
-  const categoryRows = (data.categoryTotals || []).map(item => `<tr><td>${escapeHtml(item.category)}</td><td>${escapeHtml(money(item.amount))}</td></tr>`).join("");
-  const monthRows = (data.monthlyTrend || []).map(item => `<tr><td>${escapeHtml(item.month)}</td><td>${escapeHtml(money(item.amount))}</td></tr>`).join("");
-  $("#insight-table").innerHTML = `<div class="table-wrap"><table><caption class="sr-only">Category and monthly transaction totals from your saved records</caption><thead><tr><th scope="col">Category or month</th><th scope="col">Total</th></tr></thead><tbody>${categoryRows}${monthRows || (!categoryRows ? '<tr><td colspan="2">No transaction data yet</td></tr>' : "")}</tbody></table></div>`;
+  const categoryTotals = data.categoryTotals || [];
+  const total = categoryTotals.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const categoryRows = categoryTotals.map((item, index) => {
+    const amount = Number(item.amount || 0);
+    const percent = total > 0 ? amount / total * 100 : 0;
+    return `<tr><td><span class="legend-item"><i class="legend-swatch" style="background:${PALETTE[index % PALETTE.length]}" aria-hidden="true"></i>${escapeHtml(item.category)}</span></td><td class="money-cell">${escapeHtml(money(amount))}</td><td class="percent-cell">${percent.toFixed(1)}%</td></tr>`;
+  }).join("");
+  const monthRows = (data.monthlyTrend || []).map(item => `<tr><td>${escapeHtml(formatMonth(item.month))}</td><td class="money-cell">${escapeHtml(money(item.amount))}</td></tr>`).join("");
+  $("#category-table").innerHTML = insightTable(
+    "Category spending totals for the selected month",
+    "Category",
+    categoryRows,
+    "Share"
+  );
+  $("#trend-table").innerHTML = insightTable(
+    "Monthly spending totals in the selected trend period",
+    "Month",
+    monthRows
+  );
 }
 
 async function loadBudgets() {
-  const [budgets] = await Promise.all([request("/budgets"), ensureCategories()]);
+  const [budgets, transactions, insights] = await Promise.all([
+    request("/budgets"), request("/transactions"), request("/insights"), ensureCategories()
+  ]);
   $("#budget-category").innerHTML = `<option value="">Choose a category</option>${categoryOptions("")}`;
   $("#budget-total").textContent = `${budgets.length.toLocaleString("en-IN")} budgets`;
-  $("#budget-list").innerHTML = budgets.length ? budgets.map(budget => `<article class="budget-item">
-    <span class="category-dot" style="background:${escapeHtml(budget.categoryColor || "#007C78")}" aria-hidden="true"></span>
-    <div class="budget-item-info"><p class="budget-item-name">${escapeHtml(budget.categoryName)}</p><span class="budget-item-period">${escapeHtml(budget.period)} limit</span></div>
-    <strong class="budget-limit">${escapeHtml(money(budget.limit))}</strong>
-    <button class="icon-button delete-budget" type="button" data-category="${Number(budget.categoryId)}" aria-label="Delete ${escapeHtml(budget.categoryName)} budget">×</button>
-  </article>`).join("") : '<p class="empty-state">No budgets yet. Create one to give your goals a little structure.</p>';
+  const progress = renderBudgetProgress(budgets, transactions, insights.month, $("#budget-period-note"));
+  $("#budget-list").innerHTML = budgets.length
+    ? progress.map(({ budget, usage }) => budgetProgressMarkup(budget, usage, true)).join("")
+    : '<p class="empty-state">No budgets yet. Add a category and limit using the form.</p>';
   $$(".delete-budget").forEach(button => button.addEventListener("click", async () => {
     try {
       await request(`/budgets/${Number(button.dataset.category)}`, { method: "DELETE" });
@@ -267,21 +480,28 @@ function parseCsvHeader(line) {
   return values.map((header, index) => header.replace(/^\uFEFF/, "") || `Column ${index + 1}`);
 }
 
-function populateMapping(headers) {
+function populateMapping(headers, errorMessage = "") {
   const selectors = [
     ["#map-date", true], ["#map-description", true], ["#map-amount", false],
     ["#map-debit", false], ["#map-credit", false]
   ];
   selectors.forEach(([selector, required]) => {
     const select = $(selector);
-    select.innerHTML = `${required ? "" : '<option value="">Not used</option>'}${headers.map(header => `<option value="${escapeHtml(header)}">${escapeHtml(header)}</option>`).join("")}`;
+    select.innerHTML = `${required ? '<option value="">Select a column</option>' : '<option value="">Not used</option>'}${headers.map(header => `<option value="${escapeHtml(header)}">${escapeHtml(header)}</option>`).join("")}`;
   });
-  const find = words => headers.find(header => words.includes(header.toLowerCase().replace(/[_-]+/g, " ")));
-  $("#map-date").value = find(["date", "transaction date", "txn date", "value date"]) || headers[0] || "";
-  $("#map-description").value = find(["description", "narration", "particulars", "details"]) || headers[1] || "";
+  const normalize = header => header.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  const find = words => headers.find(header => words.includes(normalize(header)));
+  const dateColumn = find(["date", "transaction date", "date of transaction", "txn date", "trans date", "value date", "posting date", "posted date"]);
+  $("#map-date").value = dateColumn || "";
+  $("#map-description").value = find(["description", "narration", "particulars", "details", "transaction details"]) || "";
   $("#map-amount").value = find(["amount", "transaction amount"]) || "";
   $("#map-debit").value = find(["debit", "withdrawal", "debit amount", "withdrawal amount"]) || "";
   $("#map-credit").value = find(["credit", "deposit", "credit amount", "deposit amount"]) || "";
+  $("#mapping-message").textContent = /missing a date column/i.test(errorMessage) || !dateColumn
+    ? "No recognizable date column was found. If a column contains transaction dates under another name, select it below; otherwise add a Date or Transaction Date column and upload the CSV again."
+    : errorMessage
+      ? `We couldn’t match all required columns automatically (${errorMessage}). Confirm the date, description, and amount columns below.`
+      : "Choose the columns that contain your transaction details.";
   $("#mapping-panel").hidden = false;
 }
 
@@ -336,7 +556,7 @@ async function sendUpload(mapping = null) {
     announce(error.message, true);
     if (/column|detect|header/i.test(error.message) && state.file) {
       const text = await state.file.text();
-      populateMapping(parseCsvHeader(text.split(/\r?\n/, 1)[0] || ""));
+      populateMapping(parseCsvHeader(text.split(/\r?\n/, 1)[0] || ""), error.message);
     }
   } finally {
     state.uploadBusy = false;
@@ -410,6 +630,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $$(".nav-link").forEach(button => button.addEventListener("click", () => setScreen(button.dataset.screen)));
   $$("[data-go]").forEach(button => button.addEventListener("click", () => setScreen(button.dataset.go)));
   $(".brand").addEventListener("click", event => { event.preventDefault(); setScreen("home"); });
+  setupProfile();
   setupUpload();
   setScreen("home");
 });

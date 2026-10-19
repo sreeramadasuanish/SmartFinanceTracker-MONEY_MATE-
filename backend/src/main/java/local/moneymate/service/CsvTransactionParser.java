@@ -44,26 +44,38 @@ public class CsvTransactionParser {
         }
 
         try (CSVParser parser = CSVFormat.DEFAULT.builder()
-                .setHeader()
-                .setSkipHeaderRecord(true)
                 .setIgnoreEmptyLines(true)
                 .setTrim(true)
                 .build()
                 .parse(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
-            List<String> headers = parser.getHeaderNames().stream()
-                    .map(header -> header.replace("\uFEFF", "").trim())
-                    .toList();
-            if (headers.isEmpty()) throw badRequest("CSV must have a header row");
-            Map<String, Integer> headerIndex = headers.stream().collect(Collectors.toMap(
-                    CsvTransactionParser::normalizeHeader, headers::indexOf, (first, next) -> first));
-            Columns columns = columns(headerIndex, mapping);
             List<ParsedTransaction> rows = new ArrayList<>();
+            Columns columns = null;
             for (CSVRecord record : parser) {
-                if (record.size() != headers.size()) {
+                if (isHeaderRow(record, mapping)) {
+                    List<String> headers = new ArrayList<>();
+                    record.forEach(header -> headers.add(header.replace("\uFEFF", "").trim()));
+                    Map<String, Integer> headerIndex = java.util.stream.IntStream.range(0, headers.size())
+                            .boxed()
+                            .collect(Collectors.toMap(index -> normalizeHeader(headers.get(index)),
+                                    Function.identity(), (first, next) -> first));
+                    columns = columns(headerIndex, mapping);
+                    continue;
+                }
+                if (columns == null) continue;
+
+                String rawDate = value(record, columns.date());
+                LocalDate date = tryParseDate(rawDate);
+                if (date == null) {
+                    if (hasAmount(record, columns)) {
+                        throw badRequest("Invalid transaction date '" + rawDate
+                                + "'. Use yyyy-MM-dd or a valid Indian date.");
+                    }
+                    continue;
+                }
+                if (record.size() != columns.headerSize()) {
                     throw badRequest("CSV row " + record.getRecordNumber()
                             + " has a different number of columns than the header");
                 }
-                LocalDate date = parseDate(value(record, columns.date()));
                 String description = value(record, columns.description());
                 if (description.isBlank()) {
                     throw badRequest("CSV row " + record.getRecordNumber()
@@ -77,6 +89,7 @@ public class CsvTransactionParser {
                 rows.add(new ParsedTransaction(date, description, amount));
                 if (rows.size() > 1000) throw badRequest("CSV may contain at most 1,000 data rows");
             }
+            if (columns == null) throw badRequest("CSV must contain a transaction table header");
             if (rows.isEmpty()) throw badRequest("CSV contains no transaction rows");
             return rows;
         } catch (IOException error) {
@@ -85,8 +98,13 @@ public class CsvTransactionParser {
     }
 
     private Columns columns(Map<String, Integer> headers, UploadMapping mapping) {
-        int date = resolve(headers, mapping == null ? null : mapping.dateColumn(),
-                "date", "txn date", "transaction date", "value date", "posting date");
+        int date = resolveOptional(headers, mapping == null ? null : mapping.dateColumn(),
+                "date", "txn date", "transaction date", "date of transaction",
+                "value date", "posting date", "posted date", "trans date");
+        if (date < 0) {
+            throw badRequest("CSV is missing a date column. Add a date column such as Date, "
+                    + "Transaction Date, Posting Date or Value Date, then upload the file again.");
+        }
         int description = resolve(headers, mapping == null ? null : mapping.descriptionColumn(),
                 "description", "narration", "particulars", "details", "transaction details");
         int amount = resolveOptional(headers, mapping == null ? null : mapping.amountColumn(),
@@ -97,11 +115,11 @@ public class CsvTransactionParser {
         int credit = resolveOptional(headers, mapping == null ? null : mapping.creditColumn(),
                 "credit", "credit amount", "credit amt", "deposit", "deposits",
                 "deposit amount", "deposit amt", "cr");
-        if (date < 0 || description < 0 || (amount < 0 && debit < 0 && credit < 0)) {
-            throw badRequest("Could not detect date, description and amount/debit/credit columns. "
+        if (description < 0 || (amount < 0 && debit < 0 && credit < 0)) {
+            throw badRequest("Could not detect description and amount/debit/credit columns. "
                     + "Choose the columns manually and retry.");
         }
-        return new Columns(date, description, amount, debit, credit);
+        return new Columns(date, description, amount, debit, credit, headers.size());
     }
 
     private int resolve(Map<String, Integer> headers, String requested, String... aliases) {
@@ -123,7 +141,8 @@ public class CsvTransactionParser {
         return -1;
     }
 
-    private LocalDate parseDate(String raw) {
+    private LocalDate tryParseDate(String raw) {
+        if (raw.isBlank()) return null;
         for (DateTimeFormatter formatter : DATE_FORMATS) {
             try {
                 return LocalDate.parse(raw.trim(), formatter);
@@ -131,7 +150,43 @@ public class CsvTransactionParser {
                 // Continue through the explicitly supported bank date formats.
             }
         }
-        throw badRequest("Invalid transaction date '" + raw + "'. Use yyyy-MM-dd or a valid Indian date.");
+        return null;
+    }
+
+    private boolean isHeaderRow(CSVRecord record, UploadMapping mapping) {
+        List<String> headers = new ArrayList<>();
+        record.forEach(header -> headers.add(normalizeHeader(header.replace("\uFEFF", ""))));
+        boolean hasDate = hasHeader(headers, mapping == null ? null : mapping.dateColumn(),
+                "date", "txn date", "transaction date", "date of transaction",
+                "value date", "posting date", "posted date", "trans date");
+        boolean hasDescription = hasHeader(headers, mapping == null ? null : mapping.descriptionColumn(),
+                "description", "narration", "particulars", "details", "transaction details");
+        boolean hasAmount = hasHeader(headers, mapping == null ? null : mapping.amountColumn(),
+                        "amount", "transaction amount", "amt")
+                || hasHeader(headers, mapping == null ? null : mapping.debitColumn(),
+                        "debit", "debit amount", "debit amt", "withdrawal", "withdrawals",
+                        "withdrawal amount", "withdrawal amt", "dr")
+                || hasHeader(headers, mapping == null ? null : mapping.creditColumn(),
+                        "credit", "credit amount", "credit amt", "deposit", "deposits",
+                        "deposit amount", "deposit amt", "cr");
+        return (hasDate && hasDescription) || (hasDate && hasAmount)
+                || (hasDescription && hasAmount);
+    }
+
+    private boolean hasHeader(List<String> headers, String requested, String... aliases) {
+        if (requested != null && !requested.isBlank()) {
+            return headers.contains(normalizeHeader(requested));
+        }
+        for (String alias : aliases) {
+            if (headers.contains(normalizeHeader(alias))) return true;
+        }
+        return false;
+    }
+
+    private boolean hasAmount(CSVRecord record, Columns columns) {
+        return !value(record, columns.amount()).isBlank()
+                || !value(record, columns.debit()).isBlank()
+                || !value(record, columns.credit()).isBlank();
     }
 
     private BigDecimal parseAmount(CSVRecord record, Columns columns) {
@@ -171,5 +226,5 @@ public class CsvTransactionParser {
     }
 
     public record ParsedTransaction(LocalDate date, String description, BigDecimal amount) {}
-    private record Columns(int date, int description, int amount, int debit, int credit) {}
+    private record Columns(int date, int description, int amount, int debit, int credit, int headerSize) {}
 }

@@ -1,4 +1,4 @@
-"""FastAPI application for MoneyMate transaction predictions."""
+"""FastAPI application for SmartFinanceTracker transaction predictions."""
 
 from __future__ import annotations
 
@@ -67,7 +67,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="MoneyMate ML Service", version="1.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="SmartFinanceTracker ML Service",
+    description="Transaction categorization and confidence routing for SmartFinanceTracker.",
+    version="1.0.0",
+    lifespan=lifespan,
+)
 
 
 @app.get("/health")

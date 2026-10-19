@@ -1,4 +1,4 @@
-"""Train and evaluate the synthetic-data MoneyMate Decision Tree baseline."""
+"""Train and evaluate the SmartFinanceTracker synthetic-data Decision Tree."""
 
 from __future__ import annotations
 

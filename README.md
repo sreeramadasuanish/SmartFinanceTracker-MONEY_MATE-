@@ -1,6 +1,6 @@
-# MoneyMate
+# SmartFinanceTracker
 
-MoneyMate is a local, four-service transaction organizer. It combines a
+SmartFinanceTracker is a local, four-service transaction organizer. It combines a
 MySQL 8 database, a FastAPI/scikit-learn categorizer, a Spring Boot API, and a
 vanilla HTML/CSS/JavaScript interface.
 
@@ -37,6 +37,7 @@ The services are also available directly at:
 | Spring Boot API | <http://localhost:8081/api> |
 | API health | <http://localhost:8081/actuator/health> |
 | ML service | <http://localhost:8000/health> |
+| ML API documentation | <http://localhost:8000/docs> |
 | MySQL | `localhost:3306` |
 
 Upload [`frontend/sample-bank.csv`](frontend/sample-bank.csv) through the
@@ -100,8 +101,12 @@ for other datasets.
 The Spring Boot API parses one CSV upload (maximum 1,000 data rows and 5 MB),
 keeps only the date, description, and amount/debit/credit values, sends the
 batch to the ML service, and persists predictions. It accepts common Indian
-date formats and quoted rupee amounts with comma grouping. If header detection
-fails, the frontend offers a manual column mapping and retries.
+date formats and quoted rupee amounts with comma grouping. CSV fields can be
+in any column order because fields are matched by header names, not position.
+A transaction date column is required; if one is missing, the upload explains
+that a date column must be added. If headers are unrecognized, the frontend
+offers manual column mapping and leaves the date selection blank rather than
+guessing a column.
 
 Endpoints include:
 
@@ -123,6 +128,13 @@ query parameter can select another existing user.
 The interface has Home, Upload, Review Queue, Transaction History, Insights,
 and Budgets screens. Insights render SVG category and monthly charts as well as
 an accessible table. All displayed financial data is fetched from Spring Boot.
+The SmartFinanceTracker visual system, logo assets, palette, and screen
+descriptions are documented in [`frontend/DESIGN.md`](frontend/DESIGN.md).
+Home and Budgets compare saved transaction amounts with configured category
+limits for the latest month containing data. Weekly limits use the latest
+recorded seven-day window in that month. The savings suggestion uses a clearly
+labelled 10% reduction target for the largest non-transfer category; it is an
+estimate based on recorded transactions, not a forecast.
 
 ## Local development and tests (Windows PowerShell)
 

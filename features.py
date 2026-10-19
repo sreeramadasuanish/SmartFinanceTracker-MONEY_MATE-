@@ -1,4 +1,4 @@
-"""Feature preparation and classifier preprocessing for MoneyMate."""
+"""Feature preparation and classifier preprocessing for SmartFinanceTracker."""
 
 from __future__ import annotations
 
