@@ -55,6 +55,8 @@ def classify_transaction(
     best_index = int(probabilities.argmax())
     category = str(model.classes_[best_index])
     result = route_prediction(category, float(probabilities[best_index]))
+    if category == "Transfer":
+        result["action"] = "unverified"
     result["cache_hit"] = False
     if cache is not None:
         cache.set(cache_key, result)

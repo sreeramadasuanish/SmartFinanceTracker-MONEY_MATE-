@@ -52,6 +52,22 @@ class CsvTransactionParserTest {
         assertEquals(new BigDecimal("1234.50"), rows.get(0).amount());
         assertEquals("SALARY-CREDIT-ACME", rows.get(1).description());
         assertEquals(new BigDecimal("75000.00"), rows.get(1).amount());
+        assertEquals("income", rows.get(1).direction());
+        assertEquals("expense", rows.get(0).direction());
+    }
+
+    @Test
+    void recognizesCreditWhenDebitColumnContainsZeroAndUsesSignedAmountForExpense() {
+        var file = csv("Date,Description,Amount,Debit,Credit\n"
+                + "2025-09-01,Monthly transfer,0,0,2500\n"
+                + "2025-09-02,Merchant payment,-125.50,,\n");
+
+        var rows = parser.parse(file, null);
+
+        assertEquals("income", rows.get(0).direction());
+        assertEquals(new BigDecimal("2500.00"), rows.get(0).amount());
+        assertEquals("expense", rows.get(1).direction());
+        assertEquals(new BigDecimal("125.50"), rows.get(1).amount());
     }
 
     @Test
@@ -72,6 +88,61 @@ class CsvTransactionParserTest {
         assertEquals("UPI-COFFEE", rows.get(0).description());
         assertEquals(new BigDecimal("1019.00"), rows.get(0).amount());
         assertEquals("2026-09-30", rows.get(1).date().toString());
+    }
+
+    @Test
+    void parsesPhonePeStatementWithMonthNamesAndCreditDebitTransactionTypes() {
+        var file = csv("Transaction Statement for 9100112944\n"
+                + "Duration,\"22 Jul, 2026 - 20 Oct, 2026\"\n"
+                + "Date,Time,Transaction Details,Transaction ID,UTR,Transaction Type,Credit/debit instrument,Amount\n"
+                + "\"Oct 12, 2026\",\"05:44 am\",\"Invested in Axis Liquid Fund\",MFP123,628550376594,DEBIT,\"Paid by XXXXXXXXXX68\",100\n"
+                + "\"Oct 11, 2026\",\"10:35 pm\",\"Received from Rithvik Iiit Pune\",T123,388678827070,CREDIT,\"Credited to XXXXXXXXXX68\",80\n"
+                + "\"Sept 27, 2026\",\"02:59 pm\",\"Received from Mourya Iiitp\",T124,499674570331,CREDIT,\"Credited to XXXXXXXXXX68\",100\n");
+
+        var rows = parser.parse(file, null);
+
+        assertEquals(3, rows.size());
+        assertEquals("2026-10-12", rows.get(0).date().toString());
+        assertEquals("Invested in Axis Liquid Fund", rows.get(0).description());
+        assertEquals("expense", rows.get(0).direction());
+        assertEquals("2026-10-11", rows.get(1).date().toString());
+        assertEquals("income", rows.get(1).direction());
+        assertEquals("2026-09-27", rows.get(2).date().toString());
+        assertEquals("income", rows.get(2).direction());
+    }
+
+    @Test
+    void acceptsCommonDateFormatsAndMerchantNameHeaders() {
+        var file = csv("Transaction Date,Merchant Name,Transaction Amount\n"
+                + "2026-10-12,Cafe,100\n"
+                + "12/10/2026,Metro,200\n"
+                + "12-Oct-2026,Pharmacy,300\n"
+                + "12 October 2026,Store,400\n"
+                + "10/12/2026 5:44 am,Hotel,500\n");
+
+        var rows = parser.parse(file, null);
+
+        assertEquals(5, rows.size());
+        assertEquals("2026-10-12", rows.get(0).date().toString());
+        assertEquals("2026-10-12", rows.get(1).date().toString());
+        assertEquals("2026-10-12", rows.get(2).date().toString());
+        assertEquals("2026-10-12", rows.get(3).date().toString());
+        assertEquals("2026-10-12", rows.get(4).date().toString());
+    }
+
+    @Test
+    void reportsAllRowsWithMissingOrInvalidBasicFieldsForCorrection() {
+        var file = csv("Date,Description,Amount\n"
+                + "2026-10-12,,100\n"
+                + "not-a-date,Cafe,50\n"
+                + "2026-10-14,Shop,\n");
+
+        var error = assertThrows(ApiException.class, () -> parser.parse(file, null));
+
+        assertTrue(error.getMessage().contains("Row 2 is missing a description/payee"));
+        assertTrue(error.getMessage().contains("Row 3 has invalid date 'not-a-date'"));
+        assertTrue(error.getMessage().contains("Row 4 is missing an amount"));
+        assertTrue(error.getMessage().contains("Correct those rows in the CSV"));
     }
 
     @Test

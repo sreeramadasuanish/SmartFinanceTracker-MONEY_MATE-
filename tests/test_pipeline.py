@@ -67,6 +67,28 @@ def test_confidence_router_thresholds(
     assert route_prediction("Food & Dining", confidence)["action"] == expected
 
 
+def test_transfer_predictions_always_require_user_review() -> None:
+    class TransferModel:
+        classes_ = np.array(["Food & Dining", "Transfer"])
+
+        @staticmethod
+        def predict_proba(_features):
+            return np.array([[0.05, 0.95]])
+
+    result = classify_transaction(
+        TransferModel(),
+        {
+            "description": "UPI-RAHUL-P2P-123456",
+            "amount": 1_000,
+            "date": "2025-06-17",
+        },
+    )
+
+    assert result["category"] == "Transfer"
+    assert result["confidence"] == pytest.approx(0.95)
+    assert result["action"] == "unverified"
+
+
 def test_training_metrics_model_persistence_and_cached_prediction(tmp_path) -> None:
     transactions = generate_synthetic_transactions(n_samples=180)
     model_path = tmp_path / "model.joblib"

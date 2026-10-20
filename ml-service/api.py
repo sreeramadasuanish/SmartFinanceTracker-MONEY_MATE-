@@ -159,32 +159,48 @@ class AdvisorRequest(BaseModel):
     savings_goal: float = Field(ge=0)
     total_budget: float = Field(ge=0)
     current_spent: float = Field(ge=0)
-    category_spendings: dict[str, float] = {}
+    category_spendings: dict[str, float] = Field(default_factory=dict)
+    category_budgets: dict[str, float] = Field(default_factory=dict)
 
 @app.post("/friendly-advice")
 def friendly_advice(request: AdvisorRequest) -> dict[str, object]:
     remaining_budget = request.total_budget - request.current_spent
     projected_savings = request.monthly_income - request.current_spent
 
+    if not any((request.monthly_income, request.savings_goal, request.total_budget,
+                request.current_spent, request.category_spendings)):
+        return {
+            "remainingBudget": 0,
+            "projectedSavings": 0,
+            "adviceList": [],
+        }
+
     advice = []
 
     # Check 1: Budget Alert
-    if request.current_spent > request.total_budget:
+    if request.total_budget > 0 and request.current_spent > request.total_budget:
         over_budget = request.current_spent - request.total_budget
-        advice.append(f"⚠️ **Alert:** You are ${over_budget:.2f} over your overall monthly budget limit!")
+        advice.append(f"Alert: You are ₹{over_budget:,.2f} over your overall monthly budget limit.")
+
+    for category, limit in request.category_budgets.items():
+        spent = request.category_spendings.get(category, 0)
+        if spent > limit:
+            advice.append(
+                f"{category} spending is ₹{spent - limit:,.2f} over its monthly budget."
+            )
 
     # Check 2: Savings Goal Advice
-    if projected_savings < request.savings_goal:
+    if request.savings_goal > 0 and projected_savings < request.savings_goal:
         deficit = request.savings_goal - projected_savings
-        advice.append(f"💡 **Suggestion:** You are short of your savings goal by ${deficit:.2f}. Trim non-essential expenses to get back on track.")
-    else:
-        advice.append("✨ **Awesome!** You are fully on track to hit your monthly savings target.")
+        advice.append(f"You are ₹{deficit:,.2f} short of your saved goals. Review non-essential expenses to get back on track.")
+    elif request.savings_goal > 0:
+        advice.append("Your recorded income and spending are on track with your saved goals.")
 
     # Check 3: Category Spending Analysis
     if request.category_spendings:
         highest_cat = max(request.category_spendings, key=request.category_spendings.get)
         highest_amt = request.category_spendings[highest_cat]
-        advice.append(f"🔍 **Friendly Tip:** Your highest expense this month is **{highest_cat}** (${highest_amt:.2f}). Cutting back here will give you the biggest boost toward your savings target.")
+        advice.append(f"Your highest recorded expense category is {highest_cat} at ₹{highest_amt:,.2f}.")
 
     return {
         "remainingBudget": round(remaining_budget, 2),

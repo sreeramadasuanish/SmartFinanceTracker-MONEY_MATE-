@@ -19,6 +19,8 @@ public class Transaction {
     private String cleanedDescription;
     @Column(nullable = false, precision = 14, scale = 2)
     private BigDecimal amount;
+    @Column(nullable = false, length = 10, columnDefinition = "varchar(10) default 'expense'")
+    private String direction = "expense";
     @Column(name = "txn_date", nullable = false)
     private LocalDate txnDate;
     @ManyToOne(fetch = FetchType.LAZY)
@@ -39,10 +41,17 @@ public class Transaction {
                        BigDecimal amount, LocalDate txnDate, Category category,
                        BigDecimal confidenceScore, TransactionStatus status,
                        String dedupeHash) {
+        this(user, rawDescription, cleanedDescription, amount, "expense", txnDate,
+                category, confidenceScore, status, dedupeHash);
+    }
+    public Transaction(User user, String rawDescription, String cleanedDescription,
+                       BigDecimal amount, String direction, LocalDate txnDate, Category category,
+                       BigDecimal confidenceScore, TransactionStatus status, String dedupeHash) {
         this.user = user;
         this.rawDescription = rawDescription;
         this.cleanedDescription = cleanedDescription;
         this.amount = amount;
+        this.direction = direction;
         this.txnDate = txnDate;
         this.category = category;
         this.confidenceScore = confidenceScore;
@@ -54,6 +63,13 @@ public class Transaction {
     public String getRawDescription() { return rawDescription; }
     public String getCleanedDescription() { return cleanedDescription; }
     public BigDecimal getAmount() { return amount; }
+    public String getDirection() {
+        if ("income".equalsIgnoreCase(direction)) return "income";
+        return "expense".equalsIgnoreCase(direction) && rawDescription != null
+                && !rawDescription.toLowerCase(java.util.Locale.ROOT).matches("(?s).*credit[-_ ]+card.*")
+                && rawDescription.matches("(?is).*(?:salary|payroll|income|refund|cashback|dividend|interest|stipend|pension|deposit|credited|credit[-_\\s]+in).*")
+                ? "income" : "expense";
+    }
     public LocalDate getTxnDate() { return txnDate; }
     public Category getCategory() { return category; }
     public BigDecimal getConfidenceScore() { return confidenceScore; }

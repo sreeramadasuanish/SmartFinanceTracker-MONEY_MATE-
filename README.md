@@ -17,11 +17,15 @@ docker compose ps
 ```
 
 Open <http://localhost:8080>. The browser UI is served by nginx and proxies
-`/api` requests to Spring Boot. MySQL initializes the schema and demo user plus
-categories on the first start of its data volume.
+`/api` requests to Spring Boot. Create an account from the sign-in screen.
+Fresh database volumes are initialized with the schema and shared categories,
+but no demo user or sample spending.
 
-The demo workspace uses user ID `1`. No authentication layer is included in
-this local demo. For non-local use, provide strong credentials before startup:
+Financial data is scoped to the signed-in account. Existing database volumes
+are preserved; the initialization scripts only run when MySQL creates a new
+volume, while Hibernate updates the schema for existing volumes.
+
+For non-local use, provide strong database credentials before startup:
 
 ```powershell
 $env:MYSQL_PASSWORD = "choose-a-local-database-password"
@@ -38,14 +42,22 @@ The services are also available directly at:
 | API health | <http://localhost:8081/actuator/health> |
 | ML service | <http://localhost:8000/health> |
 | ML API documentation | <http://localhost:8000/docs> |
-| MySQL | `localhost:3306` |
+| MySQL | `localhost:3307` |
 
 Upload [`frontend/sample-bank.csv`](frontend/sample-bank.csv) through the
 Upload screen to exercise CSV import, categorization, persistence, review, and
 insights. The CSV includes Indian dates, rupee amounts with grouping commas,
 separate debit/credit columns, and extra columns that are intentionally ignored.
 Repeated upload rows are skipped using a SHA-256 hash of user, transaction
-date, description, and amount; the upload response reports `skippedDuplicates`.
+date, description, amount, and transaction direction; the upload response
+reports `skippedDuplicates`.
+
+CSV import accepts common ISO, day/month, dash-separated, and English month-name
+dates (including PhonePe dates such as `Oct 12, 2026`), recognizes merchant,
+payee, and transaction-detail headers, and uses a `Transaction Type` CREDIT/DEBIT
+column when present. If rows have invalid dates or missing descriptions/amounts,
+the upload reports their row numbers and asks you to correct the source CSV
+before retrying; it does not silently import an incomplete statement.
 
 Useful container commands:
 
@@ -65,7 +77,9 @@ are initialization scripts and run only when MySQL creates a fresh volume.
 `categories`, `budgets`, `goals`, and `badges`. `budgets` has the composite
 `(user_id, category_id)` key for the user/category many-to-many relation.
 Amounts use `DECIMAL`; relationships and lookup indexes are defined in the
-schema. `database/seed.sql` inserts the demo user and categories.
+schema. `database/seed.sql` inserts shared categories only. Account passwords are
+stored as BCrypt hashes; legacy user rows without a password remain in place
+but cannot sign in until an account migration is implemented.
 
 ### ML service
 
@@ -98,11 +112,13 @@ for other datasets.
 
 ### Backend
 
-The Spring Boot API parses one CSV upload (maximum 1,000 data rows and 5 MB),
-keeps only the date, description, and amount/debit/credit values, sends the
-batch to the ML service, and persists predictions. It accepts common Indian
-date formats and quoted rupee amounts with comma grouping. CSV fields can be
-in any column order because fields are matched by header names, not position.
+The Spring Boot API provides session-based account registration and login,
+CSRF protection, and per-account data isolation. It parses one CSV upload
+(maximum 1,000 data rows and 5 MB), keeps the date, description, amount and
+debit/credit direction, sends expense rows to the ML categorizer, and persists
+transactions. Income is kept separate from spending totals. It accepts common
+Indian date formats and quoted rupee amounts with comma grouping. CSV fields
+can be in any column order because fields are matched by header names, not position.
 A transaction date column is required; if one is missing, the upload explains
 that a date column must be added. If headers are unrecognized, the frontend
 offers manual column mapping and leaves the date selection blank rather than
@@ -111,6 +127,8 @@ guessing a column.
 Endpoints include:
 
 - `POST /api/upload`
+- `GET /api/auth/csrf`, `POST /api/auth/register`, `POST /api/auth/login`,
+  `GET /api/auth/me`, and `POST /api/auth/logout`
 - `GET /api/transactions`, `GET /api/review-queue`
 - `PUT /api/transactions/{id}` for category correction
 - `GET /api/insights` (defaults to the latest month with transactions)
@@ -120,8 +138,11 @@ Endpoints include:
 - `GET/POST/PUT/DELETE /api/goals`
 - `GET /api/categories` for category selectors
 
-Requests default to the seeded demo user; endpoints that accept a `userId`
-query parameter can select another existing user.
+All financial endpoints require the authenticated session and use its account
+ID; clients cannot select another user's ID through query parameters.
+`GET /api/advisor/suggestions` derives its inputs from that account's uploaded
+transactions, saved monthly budgets, and dated goals. The advice logic is
+rules-based, not generative AI.
 
 ### Frontend
 
@@ -132,9 +153,9 @@ The SmartFinanceTracker visual system, logo assets, palette, and screen
 descriptions are documented in [`frontend/DESIGN.md`](frontend/DESIGN.md).
 Home and Budgets compare saved transaction amounts with configured category
 limits for the latest month containing data. Weekly limits use the latest
-recorded seven-day window in that month. The savings suggestion uses a clearly
-labelled 10% reduction target for the largest non-transfer category; it is an
-estimate based on recorded transactions, not a forecast.
+recorded seven-day window in that month. The recommendation panel uses actual
+transaction income and expenses and saved budget/goal data; it does not insert
+example spending or claim to provide generative AI advice.
 
 ## Local development and tests (Windows PowerShell)
 
@@ -159,6 +180,19 @@ Train and inspect the baseline model:
 ```powershell
 python -m MLproject.train
 ```
+
+To reproduce the held-out synthetic-data accuracy check without overwriting
+the primary model file:
+
+```powershell
+python .\MLproject\train.py --samples 1200 --seed 42 --model-path .\MLproject\models\accuracy-check.joblib
+```
+
+The current seeded synthetic-data run reports 99.17% held-out accuracy on 240
+transactions. This is not an estimate of accuracy on real bank statements;
+evaluate against manually labeled real examples before relying on predictions.
+Transactions predicted as `Transfer` always appear in the Review queue and
+require choosing `Transfer` or another category before they are confirmed.
 
 Run backend tests (Java 17 and Maven required):
 

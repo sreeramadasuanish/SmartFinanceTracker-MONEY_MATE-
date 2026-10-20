@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS users (
   id BIGINT NOT NULL AUTO_INCREMENT,
   name VARCHAR(120) NOT NULL,
   email VARCHAR(255) NOT NULL,
+  password_hash VARCHAR(100) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uk_users_email (email)
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   raw_description VARCHAR(500) NOT NULL,
   cleaned_description VARCHAR(500) NOT NULL,
   amount DECIMAL(14,2) NOT NULL,
+  direction VARCHAR(10) NOT NULL DEFAULT 'expense',
   txn_date DATE NOT NULL,
   category_id BIGINT NULL,
   confidence_score DECIMAL(5,4) NOT NULL DEFAULT 0,

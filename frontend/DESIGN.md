@@ -1,93 +1,49 @@
 # SmartFinanceTracker interface
 
-## Design intent
+## Visual system
 
-The interface uses familiar conventions: labeled navigation, plain page
-headings, predictable forms, and ledger tables. Decoration is kept minimal so
-the numbers and actions remain the focus. The logo uses a clear Indian rupee
-mark with a restrained rising-bars detail. The full logo sets **Smart** in
-regular weight and **FinanceTracker** in bold.
+The interface uses a light, restrained finance dashboard with generous
+whitespace, a 204px desktop sidebar, simple line icons, and reusable cards.
+The shared palette, typography, spacing, radii, and focus treatment are defined
+in the `:root` block in [`styles.css`](./styles.css).
 
-## Palette
+| Token | Value |
+| --- | --- |
+| `--bg` | `#F6F7F9` |
+| `--card` | `#FFFFFF` |
+| `--border` | `#E5E8EC` |
+| `--soft` | `#EEF1F5` |
+| `--primary` | `#12263F` |
+| `--accent` | `#0E9F8E` |
+| `--link` | `#0B7F72` |
+| `--text` | `#111827` |
+| `--muted` | `#5B6676` |
+| `--good`, `--warn`, `--bad` | `#15803D`, `#D97706`, `#DC2626` |
 
-| Token | Value | Use |
-| --- | --- | --- |
-| Deep navy | `#142B45` | Sidebar, primary actions, key figures |
-| Navy hover | `#243F5B` | Hover and selected navigation |
-| White | `#FFFFFF` | Main canvas and ledger surfaces |
-| Slate outline | `#A9BAC6` | Thin panel and control outlines |
-| White | `#FFFFFF` | Tables and figure surfaces |
-| Muted brass | `#8B6A2F` | Keyboard focus ring |
-| Slate | `#4B5865` / `#616C76` | Body and secondary text |
-| Okabe-Ito chart set | `#E69F00`, `#56B4E9`, `#009E73`, `#F0E442`, `#0072B2`, `#D55E00`, `#CC79A7`, `#666666` | Category and trend chart series |
+Category colors are also CSS variables. Manrope is the primary font with a
+system fallback; amounts use tabular numerals. Cards use a 14px radius and a
+subtle border and shadow. Buttons and inputs have a visible two-pixel teal
+keyboard focus outline. The layout stacks below 860px.
 
-Theme colors, spacing, typography, borders, and focus styling are centralized
-as custom properties in the single `:root` block in `styles.css`. Body text and
-small labels use navy/slate on ivory or white surfaces; primary-action text is
-white on deep navy. Color is not the only status indicator. Verify contrast
-for any new theme changes before deployment.
+## Screens and behavior
 
-## Type scale
+- **Sign in and registration:** an account is required to open the finance
+  workspace. The frontend uses the backend session cookie and CSRF token.
+- **Home:** spending excludes income, and summary values are calculated from
+  the signed-in account's imported transactions. Budget progress uses actual
+  transactions and saved limits. Empty accounts show empty states instead of
+  sample spending.
+- **Upload and Review Queue:** CSV uploads are account-scoped; uncertain
+  categories can be reviewed and corrected.
+- **Transaction History and Insights:** charts and tables use stored data;
+  income is excluded from expense totals.
+- **Budgets:** each account has its own category limits and progress.
+- **Recommendations:** suggestions use that account's recorded income,
+  expenses, monthly budgets, and dated goals. The current advisor is
+  rules-based, not generative AI, and does not invent a spending baseline.
+- **Settings:** English, Hindi, Marathi, Kannada, and Telugu are available.
+  Language, high contrast, simple mode, text size, and read-aloud preferences
+  are local to the browser.
 
-- **Georgia** is used for page headings and large financial figures.
-- **Arial** is used for navigation, body copy, controls, and tables.
-- UI and table copy starts at 13px; section headings are 18px; page titles
-  scale from 28px to 36px.
-- Money uses the rupee symbol, right alignment, and tabular numerals for quick
-  comparison.
-
-The interface uses system fonts and does not require external font requests.
-
-## Components and interaction
-
-- **Navigation:** white sidebar with navy text and fine colored rules on desktop; compact, horizontally
-  scrollable navigation above the content on mobile.
-- **Page header:** plain breadcrumb, date, and a clickable profile button.
-- **Profile:** edit the display name through a keyboard-accessible dialog; the
-  name is saved only in this browser and is not sent to the API.
-- **Key figures:** aligned figures in one ruled summary band.
-- **Ledger tables:** thin rules, alternating paper rows,
-  right-aligned currency, and horizontal scrolling where needed.
-- **Review confidence:** a thin meter paired with a numeric percentage; the
-  accessible meter exposes its value to assistive technology.
-- **Status chips:** Auto, Soft suggestion, and Unverified include both a text
-  label and a distinct icon; meaning does not depend on color.
-- **Insights:** a category pie has an adjacent table with exact amounts and
-  shares; the monthly bar chart has an adjacent table with exact totals and
-  full month names.
-- **Budget status:** shows period spending, limit, remaining amount, and an
-  explicit over-limit message. Progress uses the latest transaction month;
-  weekly limits use its latest recorded seven-day window.
-- **Savings suggestion:** shows a transparent 10% reduction example for the
-  largest non-transfer spending category; it is not presented as a forecast.
-- **Empty states:** Home, Upload, Review Queue, Transaction History, Insights,
-  and Budgets each explain what is absent and, where applicable, what action
-  will populate the view.
-- **Accessibility:** text-first screens require no audio, with semantic
-  landmarks, labelled controls and charts, visible keyboard focus, responsive
-  layout down to 360px, and reduced-motion support. The demo has no paid
-  features; this does not imply that a future hosted service will be free.
-
-## Screen descriptions
-
-1. **Home:** a summary band, recent ledger, budget progress, and a plainly
-   explained savings suggestion.
-2. **Upload:** a keyboard-accessible CSV drop area, progress and result states,
-   manual column mapping, and a privacy note.
-3. **Review Queue:** transactions needing confirmation, confidence meters,
-   explicit status chips, and category correction controls.
-4. **Transaction History:** a horizontally scrollable ledger with date,
-   description, category, rupee amount, confidence, and status.
-5. **Insights:** month selector, category pie and monthly bars, each paired
-   with a table listing the underlying values.
-6. **Budgets:** a budget form beside period spending, budget limits, remaining
-   balances, and over-budget amounts.
-
-## Naming retained for compatibility
-
-Only user-visible product branding is changed. The existing MySQL database
-and credentials, Docker Compose service/container names, Spring package and
-artifact identifiers and application property namespace, Python package
-`MLproject`, and model filename `moneymate_decision_tree.joblib` remain
-unchanged to avoid breaking stored data, imports, build outputs, and
-deployments.
+The interface is implemented in [`index.html`](./index.html),
+[`styles.css`](./styles.css), and [`app.js`](./app.js).

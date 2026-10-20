@@ -4,20 +4,24 @@ package local.moneymate.controller;
 import local.moneymate.dto.BudgetResponse;
 import local.moneymate.dto.GoalResponse;
 import local.moneymate.dto.InsightResponse;
+import local.moneymate.security.AppUserDetails;
 import local.moneymate.service.BudgetService;
 import local.moneymate.service.GoalService;
 import local.moneymate.service.MlServiceConsumer;
 import local.moneymate.service.TransactionService;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/advisor")
-@CrossOrigin(origins = "http://localhost:3000")
 public class InsightController {
 
     private final MlServiceConsumer mlServiceConsumer;
@@ -38,11 +42,10 @@ public class InsightController {
 
     @GetMapping("/suggestions")
     public Map<String, Object> getAdvisorSuggestions(
-            @RequestParam(required = false) Long userId,
-            @RequestParam(required = false) String month,
-            @RequestParam BigDecimal monthlyIncome) {
+            @AuthenticationPrincipal AppUserDetails user,
+            @RequestParam(required = false) String month) {
 
-        InsightResponse insightData = transactionService.insights(userId, month);
+        InsightResponse insightData = transactionService.insights(user.getId(), month);
 
         BigDecimal currentSpent = insightData.totalSpend() == null
                 ? BigDecimal.ZERO
@@ -57,28 +60,44 @@ public class InsightController {
             }
         }
 
-        List<BudgetResponse> budgets = budgetService.list(userId);
-        List<GoalResponse> goals = goalService.list(userId);
+        List<BudgetResponse> budgets = budgetService.list(user.getId());
+        List<GoalResponse> goals = goalService.list(user.getId());
 
         BigDecimal totalBudget = budgets.stream()
+                .filter(budget -> "monthly".equalsIgnoreCase(budget.period()))
                 .map(BudgetResponse::limit)
                 .filter(value -> value != null)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        Map<String, BigDecimal> categoryBudgets = budgets.stream()
+                .filter(budget -> "monthly".equalsIgnoreCase(budget.period()))
+                .filter(budget -> budget.limit() != null)
+                .collect(java.util.stream.Collectors.toMap(
+                        BudgetResponse::categoryName,
+                        BudgetResponse::limit,
+                        BigDecimal::max));
 
+        YearMonth currentMonth = YearMonth.from(LocalDate.now());
         BigDecimal savingsGoal = goals.stream()
-                .map(goal -> goal.targetAmount().subtract(
-                        goal.savedAmount() == null
-                                ? BigDecimal.ZERO
-                                : goal.savedAmount()))
+                .filter(goal -> goal.targetDate() != null && goal.targetDate().isAfter(LocalDate.now()))
+                .map(goal -> {
+                    long monthsRemaining = Math.max(1, ChronoUnit.MONTHS.between(
+                            currentMonth, YearMonth.from(goal.targetDate())));
+                    BigDecimal remaining = goal.targetAmount().subtract(
+                            goal.savedAmount() == null ? BigDecimal.ZERO : goal.savedAmount())
+                            .max(BigDecimal.ZERO);
+                    return remaining.divide(BigDecimal.valueOf(monthsRemaining), 2,
+                            java.math.RoundingMode.CEILING);
+                })
                 .filter(value -> value.compareTo(BigDecimal.ZERO) > 0)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return mlServiceConsumer.fetchFriendlyAdvice(
-                monthlyIncome,
+                insightData.totalIncome() == null ? BigDecimal.ZERO : insightData.totalIncome(),
                 savingsGoal,
                 totalBudget,
                 currentSpent,
-                categorySpendings
+                categorySpendings,
+                categoryBudgets
         );
     }
 }
