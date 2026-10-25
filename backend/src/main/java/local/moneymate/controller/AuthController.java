@@ -66,8 +66,9 @@ public class AuthController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Enter your name.");
         }
         int passwordBytes = request.password().getBytes(StandardCharsets.UTF_8).length;
-        if (passwordBytes < 12) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Use a password with at least 12 characters.");
+        int passwordCharacters = request.password().codePointCount(0, request.password().length());
+        if (passwordCharacters < 8) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Use a password with at least 8 characters.");
         }
         if (passwordBytes > 72) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Password is too long.");

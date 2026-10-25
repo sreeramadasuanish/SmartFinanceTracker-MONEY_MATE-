@@ -19,12 +19,14 @@ from jaccard_cache import JaccardCache
 from preprocess import normalize_description
 from router import classify_transaction
 from train import train_model
+from training_data import load_training_data
 
 MODEL_PATH = Path(os.getenv(
     "MODEL_PATH",
     Path(__file__).resolve().parents[1] / "models" / "moneymate_decision_tree.joblib",
     ))
 TRAIN_SAMPLES = int(os.getenv("TRAIN_SAMPLES", "1200"))
+TRAINING_DATA_PATH = os.getenv("TRAINING_DATA_PATH", "").strip()
 _lock = RLock()
 _model: Pipeline | None = None
 _cache: JaccardCache[dict] = JaccardCache(threshold=0.85)
@@ -50,11 +52,13 @@ class RetrainRequest(BaseModel):
 
 
 def _train(transactions: list[dict] | None = None) -> Pipeline:
-    training_data = (
-        pd.DataFrame(transactions)
-        if transactions is not None
-        else generate_synthetic_transactions(n_samples=max(TRAIN_SAMPLES, 12))
-    )
+    if transactions is not None:
+        training_data = pd.DataFrame(transactions)
+    elif TRAINING_DATA_PATH:
+        paths = [path.strip() for path in TRAINING_DATA_PATH.split(",") if path.strip()]
+        training_data = load_training_data(paths)
+    else:
+        training_data = generate_synthetic_transactions(n_samples=max(TRAIN_SAMPLES, 12))
     model, _ = train_model(training_data, model_path=MODEL_PATH)
     return model
 

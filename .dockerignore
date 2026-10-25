@@ -1,4 +1,4 @@
-backend/
+Request failed with HTTP 502backend/
 frontend/
 database/
 tests/
@@ -7,6 +7,18 @@ tests/
 **/*.py[cod]
 .pytest_cache/
 models/
+data/
 **/target/
 .env
 .env.*
+0000.parquet
+personal_transactions.csv
+upi_train.csv
+upi_test.csv
+upi_narration_test_FINAL.csv
+handwritten_predictions.csv
+Budget.csv
+upi_all_labelled.csv
+predictions_person_P*.csv
+*-demo.csv
+test-amount.csv

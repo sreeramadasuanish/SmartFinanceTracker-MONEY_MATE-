@@ -8,6 +8,7 @@ import local.moneymate.exception.ApiException;
 import local.moneymate.repository.CategoryRepository;
 import local.moneymate.repository.TransactionRepository;
 import local.moneymate.repository.UserRepository;
+import local.moneymate.repository.UserPayeeRuleRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -205,6 +206,7 @@ class TransactionServiceTest {
                                        CategoryRepository categories,
                                        CsvTransactionParser parser,
                                        MlPredictionClient mlClient) {
-        return new TransactionService(transactions, users, categories, parser, mlClient);
+        return new TransactionService(transactions, users, categories, parser, mlClient,
+                mock(UserPayeeRuleRepository.class));
     }
 }

@@ -28,6 +28,8 @@ public class Transaction {
     private Category category;
     @Column(name = "confidence_score", nullable = false, precision = 5, scale = 4)
     private BigDecimal confidenceScore;
+    @Column(name = "categorization_source", nullable = false, length = 20)
+    private String categorizationSource = "model";
     @Column(name = "dedupe_hash", nullable = false, length = 64, unique = true)
     private String dedupeHash;
     @Convert(converter = TransactionStatusConverter.class)
@@ -42,11 +44,18 @@ public class Transaction {
                        BigDecimal confidenceScore, TransactionStatus status,
                        String dedupeHash) {
         this(user, rawDescription, cleanedDescription, amount, "expense", txnDate,
-                category, confidenceScore, status, dedupeHash);
+                category, confidenceScore, status, dedupeHash, "model");
     }
     public Transaction(User user, String rawDescription, String cleanedDescription,
                        BigDecimal amount, String direction, LocalDate txnDate, Category category,
                        BigDecimal confidenceScore, TransactionStatus status, String dedupeHash) {
+        this(user, rawDescription, cleanedDescription, amount, direction, txnDate, category,
+                confidenceScore, status, dedupeHash, "model");
+    }
+    public Transaction(User user, String rawDescription, String cleanedDescription,
+                       BigDecimal amount, String direction, LocalDate txnDate, Category category,
+                       BigDecimal confidenceScore, TransactionStatus status, String dedupeHash,
+                       String categorizationSource) {
         this.user = user;
         this.rawDescription = rawDescription;
         this.cleanedDescription = cleanedDescription;
@@ -57,6 +66,7 @@ public class Transaction {
         this.confidenceScore = confidenceScore;
         this.status = status;
         this.dedupeHash = dedupeHash;
+        this.categorizationSource = categorizationSource;
     }
     public Long getId() { return id; }
     public Long getUserId() { return user.getId(); }
@@ -73,11 +83,18 @@ public class Transaction {
     public LocalDate getTxnDate() { return txnDate; }
     public Category getCategory() { return category; }
     public BigDecimal getConfidenceScore() { return confidenceScore; }
+    public String getCategorizationSource() { return categorizationSource; }
     public String getDedupeHash() { return dedupeHash; }
     public TransactionStatus getStatus() { return status; }
     public void correct(Category category) {
         this.category = category;
         this.status = TransactionStatus.AUTO;
         this.confidenceScore = BigDecimal.ONE;
+        this.categorizationSource = "remembered";
+    }
+    public void confirmSuggestion(Category fallbackCategory) {
+        if (this.category == null) this.category = fallbackCategory;
+        this.status = TransactionStatus.AUTO;
+        this.categorizationSource = "remembered";
     }
 }

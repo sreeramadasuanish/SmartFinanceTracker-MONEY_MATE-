@@ -25,10 +25,11 @@ public class TransactionController {
                                  @RequestParam(required = false) String amountColumn,
                                  @RequestParam(required = false) String debitColumn,
                                  @RequestParam(required = false) String creditColumn,
-                                 @RequestParam(required = false) String directionColumn) {
+                                 @RequestParam(required = false) String directionColumn,
+                                 @RequestParam(defaultValue = "false") boolean allowDuplicates) {
         UploadMapping mapping = new UploadMapping(dateColumn, descriptionColumn, amountColumn, debitColumn,
                 creditColumn, directionColumn);
-        return service.upload(file, user.getId(), mapping);
+        return service.upload(file, user.getId(), mapping, allowDuplicates);
     }
 
     @GetMapping("/transactions")
@@ -39,6 +40,11 @@ public class TransactionController {
     @GetMapping("/review-queue")
     public List<TransactionResponse> reviewQueue(@AuthenticationPrincipal AppUserDetails user) {
         return service.reviewQueue(user.getId());
+    }
+
+    @PostMapping("/review-queue/clear")
+    public ReviewClearResponse clearReviewQueue(@AuthenticationPrincipal AppUserDetails user) {
+        return service.clearReviewQueue(user.getId());
     }
 
     @PutMapping("/transactions/{id}")

@@ -7,7 +7,7 @@ import java.time.LocalDate;
 public record TransactionResponse(
         Long id, String rawDescription, String cleanedDescription, BigDecimal amount,
         LocalDate txnDate, String direction, Long categoryId, String categoryName, String categoryColor,
-        BigDecimal confidenceScore, String status) {
+        BigDecimal confidenceScore, String status, String categorizationSource) {
     public static TransactionResponse from(Transaction transaction) {
         var category = transaction.getCategory();
         return new TransactionResponse(
@@ -17,6 +17,7 @@ public record TransactionResponse(
                 category == null ? "Uncategorized" : category.getName(),
                 category == null ? "#666666" : category.getColor(),
                 transaction.getConfidenceScore(),
-                transaction.getStatus().name().toLowerCase(java.util.Locale.ROOT));
+                transaction.getStatus().name().toLowerCase(java.util.Locale.ROOT),
+                transaction.getCategorizationSource());
     }
 }

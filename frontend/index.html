@@ -26,7 +26,7 @@
         <span>Smart Finance Tracker</span>
       </a>
       <h1 id="auth-title">Welcome back</h1>
-      <p id="auth-description" class="page-subtitle">Sign in to view your private financial workspace.</p>
+      <p id="auth-description" class="page-subtitle">Sign in to your private finance workspace.</p>
       <form id="auth-form" class="auth-form" novalidate>
         <label id="auth-name-label" for="auth-name" hidden>Name</label>
         <input id="auth-name" name="name" type="text" autocomplete="name" maxlength="120" placeholder="Your name" hidden>
@@ -34,12 +34,12 @@
         <input id="auth-email" name="email" type="email" autocomplete="email" maxlength="255" required>
         <label for="auth-password">Password</label>
         <input id="auth-password" name="password" type="password" autocomplete="current-password" maxlength="72" required>
-        <small id="auth-password-hint" class="auth-hint" hidden>Use at least 12 characters.</small>
+        <small id="auth-password-hint" class="auth-hint" hidden>Use at least 8 characters.</small>
         <p id="auth-error" class="auth-error" role="alert" hidden></p>
         <button id="auth-submit" class="button button-primary" type="submit">Sign in</button>
       </form>
-      <p class="auth-switch"><span id="auth-switch-copy">New here?</span>
-        <button id="auth-mode-toggle" class="text-link" type="button">Create an account</button>
+      <p class="auth-switch"><span id="auth-switch-copy">New to SmartFinanceTracker?</span>
+        <button id="auth-mode-toggle" class="text-link" type="button">Create account</button>
       </p>
       <p class="auth-privacy">Your account keeps your transactions and budgets separate from other users.</p>
     </section>
@@ -107,15 +107,17 @@
       </section>
 
       <section class="screen" id="upload-screen" aria-labelledby="upload-title" hidden>
-        <div class="page-heading"><div><h1 id="upload-title" data-i18n="upload-title">Upload transactions</h1><p class="page-subtitle" data-i18n="upload-subtitle">Select one bank CSV. Date, description and amount are imported; other columns are ignored.</p></div></div>
+        <div class="page-heading"><div><h1 id="upload-title" data-i18n="upload-title">Upload transactions</h1><p class="page-subtitle">Upload a CSV, Excel workbook, or text-based PDF bank statement. Review and correct categories any time.</p></div></div>
         <div class="upload-layout">
           <section class="panel upload-panel">
-            <div id="drop-zone" class="drop-zone" tabindex="0" role="group" aria-label="Choose a CSV file or drop it here" data-i18n-aria="choose-or-drop-csv">
+            <label class="duplicate-import-option"><input id="allow-duplicates" type="checkbox"> Import matching transactions too</label>
+            <p class="muted">Enable this when rows are marked duplicate but you still want to add them. This can create repeated transactions.</p>
+            <div id="drop-zone" class="drop-zone" tabindex="0" role="group" aria-label="Choose a statement file or drop it here">
               <span class="upload-icon" aria-hidden="true">↥</span>
-              <h2 data-i18n="drop-csv">Drop your CSV here</h2><p data-i18n="or-choose-file">or choose a file from your device</p>
-              <button class="button button-primary" id="choose-file" type="button" data-i18n="choose-csv">Choose CSV</button>
-              <input id="csv-file" type="file" accept=".csv,text/csv" aria-label="Choose bank CSV file" data-i18n-aria="choose-bank-csv" hidden>
-              <p class="file-hint" data-i18n="csv-limit">CSV only · up to 5 MB · 1,000 transactions</p>
+              <h2>Drop a statement here</h2><p>CSV, Excel (.xls/.xlsx), or text-based PDF</p>
+              <button class="button button-primary" id="choose-file" type="button">Choose statement</button>
+              <input id="csv-file" type="file" multiple accept=".csv,.xls,.xlsx,.pdf,text/csv,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Choose one or more bank statement files" hidden>
+              <p class="file-hint">Select multiple files · up to 5 MB each · 1,000 transactions per file</p>
             </div>
             <div class="upload-progress" id="upload-progress" hidden>
               <div class="progress-copy"><span id="progress-label" data-i18n="preparing-file">Preparing your file…</span><span id="progress-percent">0%</span></div>
@@ -136,17 +138,17 @@
               </form>
             </div>
           </section>
-          <aside class="upload-aside"><div class="tip-card"><span class="round-icon" aria-hidden="true">i</span><h2 data-i18n="data-stays-yours">Your data stays yours.</h2><p data-i18n="upload-privacy">Only date, description, and amount are stored. Other columns in the statement are ignored.</p></div><a class="sample-link" href="sample-bank.csv" download><span aria-hidden="true">↓</span> <span data-i18n="download-sample">Download a sample bank CSV</span></a></aside>
+          <aside class="upload-aside"><div class="tip-card"><span class="round-icon" aria-hidden="true">i</span><h2>Your imports are cumulative.</h2><p>New files add transactions to your account. Earlier transactions stay saved; duplicate rows are skipped.</p></div><a class="sample-link" href="sample-bank.csv" download><span aria-hidden="true">↓</span> <span data-i18n="download-sample">Download a sample bank CSV</span></a></aside>
         </div>
       </section>
 
       <section class="screen" id="review-screen" aria-labelledby="review-title" hidden>
         <div class="page-heading"><div><h1 id="review-title" data-i18n="review-title">Review queue</h1><p class="page-subtitle" data-i18n="review-subtitle">Check suggested categories and correct any that are wrong.</p></div></div>
-        <section class="panel table-panel"><div class="panel-heading"><h2 data-i18n="transactions-to-review">Transactions to review</h2><span id="queue-total" class="soft-pill">—</span></div><div id="review-list"><p class="loading-state" data-i18n="loading-queue">Loading your review queue…</p></div></section>
+        <section class="panel table-panel"><div class="panel-heading"><h2 data-i18n="transactions-to-review">Transactions to review</h2><span id="queue-total" class="soft-pill">—</span></div><button id="clear-review-button" class="button button-secondary" type="button" data-i18n="clear-all-reviews" hidden>Clear all reviews</button><div id="review-list"><p class="loading-state" data-i18n="loading-queue">Loading your review queue…</p></div></section>
       </section>
 
       <section class="screen" id="history-screen" aria-labelledby="history-title" hidden>
-        <div class="page-heading"><div><h1 id="history-title" data-i18n="history-title">Transaction history</h1><p class="page-subtitle" data-i18n="history-subtitle">All imported transactions, in date order.</p></div><button class="button button-secondary" data-go="upload" data-i18n="upload-csv">Upload CSV</button></div>
+        <div class="page-heading"><div><h1 id="history-title" data-i18n="history-title">Transaction history</h1><p class="page-subtitle" data-i18n="history-subtitle">All imported transactions, in date order.</p></div><button class="button button-secondary" data-go="upload">Upload statement</button></div>
         <section class="panel table-panel"><div class="panel-heading"><h2 data-i18n="all-transactions">All transactions</h2><span id="history-total" class="soft-pill">—</span></div><div id="history-list"><p class="loading-state" data-i18n="loading-transactions">Loading your transactions…</p></div></section>
       </section>
 

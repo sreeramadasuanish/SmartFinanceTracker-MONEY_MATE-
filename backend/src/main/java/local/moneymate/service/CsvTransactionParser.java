@@ -8,6 +8,11 @@ import org.apache.commons.csv.CSVRecord;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.commons.csv.CSVPrinter;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -24,6 +29,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.io.StringWriter;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Component
 public class CsvTransactionParser {
@@ -61,12 +69,12 @@ public class CsvTransactionParser {
 
     public List<ParsedTransaction> parse(MultipartFile file, UploadMapping mapping) {
         if (file == null || file.isEmpty()) {
-            throw badRequest("Choose a non-empty CSV file");
+            throw badRequest("Choose a non-empty CSV, Excel, or PDF statement");
         }
-        if (file.getOriginalFilename() == null
-                || !file.getOriginalFilename().toLowerCase(Locale.ROOT).endsWith(".csv")) {
-            throw badRequest("Upload a .csv file");
-        }
+        String filename = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
+        if (filename.endsWith(".xlsx") || filename.endsWith(".xls")) file = excelAsCsv(file);
+        else if (filename.endsWith(".pdf")) file = pdfAsCsv(file);
+        else if (!filename.endsWith(".csv")) throw badRequest("Upload a .csv, .xls, .xlsx or text-based .pdf statement");
 
         try (CSVParser parser = CSVFormat.DEFAULT.builder()
                 .setIgnoreEmptyLines(true)
@@ -90,8 +98,15 @@ public class CsvTransactionParser {
                 if (columns == null) continue;
 
                 if (record.size() != columns.headerSize()) {
-                    rowIssues.add("Row " + record.getRecordNumber()
-                            + " has a different number of columns than the header");
+                    // Statement exports often append prose disclaimers after the table.
+                    // Ignore those lines, but still report malformed transaction-shaped rows.
+                    String rowDate = value(record, columns.date());
+                    String rowDescription = value(record, columns.description());
+                    if (tryParseDate(rowDate) != null || hasAmount(record, columns)
+                            || (!rowDescription.isBlank() && !isSupplementalStatementRow(rowDate, rowDescription))) {
+                        rowIssues.add("Row " + record.getRecordNumber()
+                                + " has a different number of columns than the header");
+                    }
                     continue;
                 }
                 String rawDate = value(record, columns.date());
@@ -132,23 +147,212 @@ public class CsvTransactionParser {
                 rows.add(new ParsedTransaction(date, description, amount, direction(record, columns)));
                 if (rows.size() > 1000) throw badRequest("CSV may contain at most 1,000 data rows");
             }
-            if (columns == null) throw badRequest("CSV must contain a transaction table header");
+            if (columns == null) throw badRequest("Could not find a transaction table header in this statement. Excel/PDF layouts vary; export it as CSV or map the required columns.");
             if (!rowIssues.isEmpty()) {
                 String details = rowIssues.stream().limit(10).collect(Collectors.joining("; "));
                 if (rowIssues.size() > 10) details += "; and " + (rowIssues.size() - 10) + " more row(s)";
                 throw badRequest("The statement has rows that need correction before import. "
                         + details + ". Correct those rows in the CSV and upload it again.");
             }
-            if (rows.isEmpty()) throw badRequest("CSV contains no transaction rows");
+            if (rows.isEmpty()) throw badRequest("No transaction rows were found in this statement");
             return rows;
         } catch (IOException error) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Could not read CSV file: " + error.getMessage());
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Could not read statement file: " + error.getMessage());
         }
+    }
+
+    private MultipartFile excelAsCsv(MultipartFile file) {
+        try (var input = file.getInputStream(); Workbook workbook = WorkbookFactory.create(input)) {
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            DataFormatter formatter = new DataFormatter(Locale.ROOT);
+            Sheet sheet = findTransactionSheet(workbook, formatter, evaluator);
+            if (sheet == null) throw badRequest("Could not find a transaction table in the Excel workbook. Look for columns such as Date, Transaction Details, and Amount.");
+            StringWriter text = new StringWriter();
+            try (CSVPrinter printer = new CSVPrinter(text, CSVFormat.DEFAULT)) {
+                for (Row row : sheet) {
+                    List<String> cells = new ArrayList<>();
+                    for (int i = 0; i < row.getLastCellNum(); i++) {
+                        Cell cell = row.getCell(i, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
+                        cells.add(cell == null ? "" : formatter.formatCellValue(cell, evaluator));
+                    }
+                    printer.printRecord(cells);
+                }
+            }
+            return asMultipart(file.getOriginalFilename() + ".csv", text.toString());
+        } catch (ApiException e) { throw e; }
+        catch (Exception e) { throw badRequest("Could not read Excel statement. Use a readable .xls or .xlsx workbook."); }
+    }
+
+    private Sheet findTransactionSheet(Workbook workbook, DataFormatter formatter, FormulaEvaluator evaluator) {
+        for (Sheet sheet : workbook) {
+            for (Row row : sheet) {
+                List<String> headers = new ArrayList<>();
+                for (int i = 0; i < row.getLastCellNum(); i++) {
+                    Cell cell = row.getCell(i, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
+                    headers.add(cell == null ? "" : formatter.formatCellValue(cell, evaluator));
+                }
+                if (isTransactionHeader(headers)) return sheet;
+            }
+        }
+        return null;
+    }
+
+    private boolean isTransactionHeader(List<String> headers) {
+        List<String> normalized = headers.stream().map(CsvTransactionParser::normalizeHeader).toList();
+        boolean date = hasAny(normalized, "date", "txn date", "transaction date", "date of transaction",
+                "value date", "posting date", "posted date", "trans date");
+        boolean description = hasAny(normalized, "description", "narration", "particulars", "details",
+                "transaction details", "transaction name", "merchant name", "merchant", "payee",
+                "paid to", "paid from", "received from", "recipient", "beneficiary", "party", "name");
+        boolean amount = hasAny(normalized, "amount", "transaction amount", "total amount", "transaction value",
+                "amount (inr)", "amount (rs)", "amt", "debit", "debit amount", "credit", "credit amount");
+        return date && description && amount;
+    }
+
+    private boolean hasAny(List<String> headers, String... aliases) {
+        for (String alias : aliases) if (headers.contains(normalizeHeader(alias))) return true;
+        return false;
+    }
+
+    private MultipartFile pdfAsCsv(MultipartFile file) {
+        Pattern fallbackAmountPattern = Pattern.compile("(?:Rs\\.?\\s*|\\p{Sc}|\\?)?\\s*[-+]?\\d[\\d,]*(?:\\.\\d{1,2})?");
+        try (var pdf = Loader.loadPDF(file.getBytes())) {
+            String text = new PDFTextStripper().getText(pdf);
+            List<String> lines = text.lines().map(String::trim).filter(s -> !s.isBlank()).toList();
+            StringWriter csv = new StringWriter();
+            try (CSVPrinter printer = new CSVPrinter(csv, CSVFormat.DEFAULT)) {
+                printer.printRecord("Date", "Description", "Amount", "Transaction Type");
+                Pattern amountPattern = Pattern.compile("(?:[₹?]|Rs\\.?\\s*)?\\s*[-+]?\\d[\\d,]*(?:\\.\\d{1,2})?");
+                String date = null;
+                String description = "";
+                boolean transactionIdSeen = false;
+                for (String line : lines) {
+                    if (tryParseDate(line) != null) {
+                        date = line;
+                        description = "";
+                        transactionIdSeen = false;
+                        continue;
+                    }
+                    if (date == null) continue;
+                    if (line.matches("(?i)^\\d{1,2}:\\d{2}(?::\\d{2})?\\s*(?:am|pm)$")) continue;
+                    if (line.matches("(?i)^UPI txn ID:.*")) { transactionIdSeen = true; continue; }
+                    if (line.matches("(?i)^Note:.*") || line.matches("(?i)^Date\\s+Transaction details.*")) continue;
+                    // Navi statements put the bank/account text and transaction amount
+                    // on one line, but the account mask is not consistent (and may not
+                    // use X characters). The amount is the final numeric value there.
+                    if (line.matches("(?i)^.*\\b(?:Bank|Wallet)\\b.*")) {
+                        Matcher amountMatcher = amountPattern.matcher(line);
+                        String amount = "";
+                        while (amountMatcher.find()) amount = amountMatcher.group().replaceAll("(?i)Rs\\.?\\s*", "").replace("₹", "").replace("?", "").replaceAll("[ ,]", "").trim();
+                        if (!description.isBlank() && !amount.isBlank()) {
+                            String direction = description.matches("(?i)^Received from\\b.*") ? "CREDIT" : "DEBIT";
+                            printer.printRecord(date, description, amount, direction);
+                        }
+                        date = null;
+                        description = "";
+                        continue;
+                    }
+                    if (line.matches("(?i)^(?:Paid to|Received from)\\b.*")) {
+                        description = line;
+                    } else if (!transactionIdSeen && !description.isBlank()) {
+                        description += " " + line;
+                    }
+                }
+            }
+            if (csv.toString().lines().count() <= 1) {
+                String blockRows = pdfRowsFromSeparateLines(lines, fallbackAmountPattern);
+                if (blockRows.lines().count() > 1) {
+                    csv = new StringWriter().append(blockRows);
+                } else {
+                StringWriter fallback = new StringWriter();
+                try (CSVPrinter printer = new CSVPrinter(fallback, CSVFormat.DEFAULT)) {
+                    printer.printRecord("Date", "Description", "Amount", "Transaction Type");
+                    Pattern datePattern = Pattern.compile("(?i)(?<!\\d)(\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2}[-/. ](?:\\d{1,2}|[A-Za-z]{3,9})[-/. , ]\\d{2,4}|[A-Za-z]{3,9}\\s+\\d{1,2},?\\s+\\d{2,4})(?!\\d)");
+                    for (String line : lines) {
+                        Matcher dm = datePattern.matcher(line);
+                        if (!dm.find()) continue;
+                        Matcher am = fallbackAmountPattern.matcher(line);
+                        String amount = "";
+                        int amountStart = -1;
+                        while (am.find()) {
+                            amount = am.group().replaceAll("(?i)Rs\\.?\\s*", "").replace("₹", "").replace("?", "").replaceAll("[ ,]", "").trim();
+                            amountStart = am.start();
+                        }
+                        if (amount.isBlank()) continue;
+                        String description = (line.substring(0, dm.start()) + " " + line.substring(dm.end(), amountStart)).trim();
+                        if (!description.isBlank()) printer.printRecord(dm.group(1), description, amount,
+                                description.matches("(?i)^Received from\\b.*") ? "CREDIT" : "DEBIT");
+                    }
+                }
+                csv = fallback;
+                }
+            }
+            if (csv.toString().lines().count() <= 1) throw badRequest("No readable transaction rows found in PDF. Scanned/image-only PDFs need OCR; export the statement as CSV or Excel.");
+            return asMultipart("statement.csv", csv.toString());
+        } catch (ApiException e) { throw e; }
+        catch (Exception e) { throw badRequest("Could not read PDF statement. Upload a text-based PDF or export it as CSV/Excel."); }
+    }
+
+    /** Handles PDF layouts where PDFBox emits each transaction field on its own line. */
+    private String pdfRowsFromSeparateLines(List<String> lines, Pattern amountPattern) throws IOException {
+        StringWriter output = new StringWriter();
+        try (CSVPrinter printer = new CSVPrinter(output, CSVFormat.DEFAULT)) {
+            printer.printRecord("Date", "Description", "Amount", "Transaction Type");
+            Pattern currencyOnly = Pattern.compile("(?i)^\\s*(?:[\\p{Sc}?]|Rs\\.?\\s*)\\s*[-+]?\\d[\\d,]*(?:\\.\\d{1,2})?\\s*$");
+            LocalDate date = null;
+            String description = "";
+            for (String line : lines) {
+                LocalDate parsedDate = tryParseDate(line);
+                if (parsedDate != null) {
+                    date = parsedDate;
+                    description = "";
+                    continue;
+                }
+                if (date == null || line.matches("(?i)^\\d{1,2}:\\d{2}(?::\\d{2})?\\s*(?:am|pm)$")) continue;
+                if (currencyOnly.matcher(line).matches()) {
+                    Matcher matcher = amountPattern.matcher(line);
+                    String amount = "";
+                    while (matcher.find()) amount = matcher.group().replaceAll("(?i)Rs\\.?\\s*", "")
+                            .replaceAll("[\\p{Sc}?]", "").replaceAll("[ ,]", "").trim();
+                    if (!description.isBlank() && !amount.isBlank()) {
+                        String direction = description.matches("(?i)^Received from\\b.*") ? "CREDIT" : "DEBIT";
+                        printer.printRecord(date.toString(), description, amount, direction);
+                    }
+                    date = null;
+                    description = "";
+                    continue;
+                }
+                String candidate = line.trim();
+                if (candidate.matches("(?i)^UPI\\s*[:\\-]?\\s*.+")
+                        && !candidate.matches("(?i)^UPI\\s+(?:txn|transaction|ID)\\b.*")) {
+                    candidate = candidate.replaceFirst("(?i)^UPI\\s*[:\\-]?\\s*", "").trim();
+                }
+                if (candidate.isBlank() || candidate.matches("(?i)^(?:UPI\\s+(?:txn|transaction)|txn(?:\\s+ID)?|transaction\\s+ID|UTR|reference|ref|paid\\s+via|paid\\s+by|sent\\s+using|payment\\s+via|bank|wallet|account|note|date|time|status)\\b.*")
+                        || candidate.matches("^[\\p{Pd}\\d\\s:.,]+$")
+                        || candidate.matches("(?i)^.*(?:txn|transaction|utr|reference|ref)\\s*(?:id)?\\s*[:#].*")) continue;
+                if (description.isBlank()) description = candidate;
+            }
+        }
+        return output.toString();
+    }
+
+    private MultipartFile asMultipart(String name, String content) {
+        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        return new MultipartFile() {
+            public String getName() { return "file"; }
+            public String getOriginalFilename() { return name; }
+            public String getContentType() { return "text/csv"; }
+            public boolean isEmpty() { return bytes.length == 0; }
+            public long getSize() { return bytes.length; }
+            public byte[] getBytes() { return bytes.clone(); }
+            public java.io.InputStream getInputStream() { return new java.io.ByteArrayInputStream(bytes); }
+            public void transferTo(java.io.File destination) throws IOException { java.nio.file.Files.write(destination.toPath(), bytes); }
+        };
     }
 
     private Columns columns(Map<String, Integer> headers, UploadMapping mapping) {
         int date = resolveOptional(headers, mapping == null ? null : mapping.dateColumn(),
-                "date", "txn date", "transaction date", "date of transaction",
+                "date", "txn date", "transaction date", "transaction date time", "date of transaction",
                 "value date", "posting date", "posted date", "trans date");
         if (date < 0) {
             throw badRequest("CSV is missing a date column. Add a date column such as Date, "
@@ -156,12 +360,12 @@ public class CsvTransactionParser {
         }
         int description = resolve(headers, mapping == null ? null : mapping.descriptionColumn(),
                 "description", "narration", "particulars", "details", "transaction details",
-                "transaction name", "merchant name", "merchant", "payee", "recipient",
+                "transaction name", "merchant name", "merchant", "payee", "paid to", "paid from", "received from", "recipient",
                 "beneficiary", "party", "party name", "counterparty", "name",
                 "transaction remarks", "remarks");
         int amount = resolveOptional(headers, mapping == null ? null : mapping.amountColumn(),
                 "amount", "transaction amount", "total amount", "transaction value",
-                "amount (inr)", "amt");
+                "amount (inr)", "amount (₹)", "amount (rs)", "amt");
         int debit = resolveOptional(headers, mapping == null ? null : mapping.debitColumn(),
                 "debit", "debit amount", "debit amt", "withdrawal", "withdrawals",
                 "withdrawal amount", "withdrawal amt", "dr");
@@ -214,16 +418,16 @@ public class CsvTransactionParser {
         List<String> headers = new ArrayList<>();
         record.forEach(header -> headers.add(normalizeHeader(header.replace("\uFEFF", ""))));
         boolean hasDate = hasHeader(headers, mapping == null ? null : mapping.dateColumn(),
-                "date", "txn date", "transaction date", "date of transaction",
+                "date", "txn date", "transaction date", "transaction date time", "date of transaction",
                 "value date", "posting date", "posted date", "trans date");
         boolean hasDescription = hasHeader(headers, mapping == null ? null : mapping.descriptionColumn(),
                 "description", "narration", "particulars", "details", "transaction details",
-                "transaction name", "merchant name", "merchant", "payee", "recipient",
+                "transaction name", "merchant name", "merchant", "payee", "paid to", "paid from", "received from", "recipient",
                 "beneficiary", "party", "party name", "counterparty", "name",
                 "transaction remarks", "remarks");
         boolean hasAmount = hasHeader(headers, mapping == null ? null : mapping.amountColumn(),
                         "amount", "transaction amount", "total amount", "transaction value",
-                        "amount (inr)", "amt")
+                        "amount (inr)", "amount (₹)", "amount (rs)", "amt")
                 || hasHeader(headers, mapping == null ? null : mapping.debitColumn(),
                         "debit", "debit amount", "debit amt", "withdrawal", "withdrawals",
                         "withdrawal amount", "withdrawal amt", "dr")
@@ -288,10 +492,11 @@ public class CsvTransactionParser {
         if (!credit.isBlank() && decimalAmount(credit).signum() > 0) return "income";
         if (columns.amount() >= 0) {
             String rawAmount = value(record, columns.amount()).trim();
+            if (rawAmount.startsWith("+")) return "income";
             if (rawAmount.startsWith("-") || (rawAmount.startsWith("(") && rawAmount.endsWith(")"))) return "expense";
         }
         String description = value(record, columns.description());
-        return description.matches("(?is).*(?:salary|payroll|income|refund|cashback|dividend|interest|stipend|pension|deposit|credited|credit[-_\\s]+in).*")
+        return description.matches("(?is).*(?:salary|payroll|income|refund|cashback|dividend|interest|stipend|pension|deposit|received|credited|credit[-_\\s]+in).*")
                 ? "income" : "expense";
     }
 
@@ -302,7 +507,7 @@ public class CsvTransactionParser {
     }
 
     private String value(CSVRecord record, int index) {
-        return index < 0 ? "" : record.get(index).trim();
+        return index < 0 || index >= record.size() ? "" : record.get(index).trim();
     }
 
     private static String normalizeHeader(String header) {

@@ -1,5 +1,10 @@
 server:
   port: 8081
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        secure: ${SERVER_SERVLET_SESSION_COOKIE_SECURE:false}
 spring:
   application:
     name: moneymate-backend

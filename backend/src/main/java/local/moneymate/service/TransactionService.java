@@ -27,16 +27,22 @@ public class TransactionService {
     private final CategoryRepository categories;
     private final CsvTransactionParser csvParser;
     private final MlPredictionClient mlClient;
+    private final UserPayeeRuleRepository payeeRules;
 
     public TransactionService(TransactionRepository transactions, UserRepository users,
                               CategoryRepository categories, CsvTransactionParser csvParser,
-                              MlPredictionClient mlClient) {
+                              MlPredictionClient mlClient, UserPayeeRuleRepository payeeRules) {
         this.transactions = transactions; this.users = users; this.categories = categories;
-        this.csvParser = csvParser; this.mlClient = mlClient;
+        this.csvParser = csvParser; this.mlClient = mlClient; this.payeeRules = payeeRules;
     }
 
     @Transactional
     public UploadResponse upload(MultipartFile file, Long userId, UploadMapping mapping) {
+        return upload(file, userId, mapping, false);
+    }
+
+    @Transactional
+    public UploadResponse upload(MultipartFile file, Long userId, UploadMapping mapping, boolean allowDuplicates) {
         User user = requireUser(userId);
         List<CsvTransactionParser.ParsedTransaction> parsed = csvParser.parse(file, mapping);
         List<String> hashes = parsed.stream()
@@ -59,22 +65,31 @@ public class TransactionService {
             String legacyHash = legacyDedupeHash(user.getId(), row);
             boolean duplicate = existingHashes.contains(hash)
                     || row.direction().equalsIgnoreCase(existingDirections.getOrDefault(legacyHash, ""));
-            if (duplicate || !hashesSeenInUpload.add(hash)) {
+            boolean repeatedInUpload = !hashesSeenInUpload.add(hash);
+            if (!allowDuplicates && (duplicate || repeatedInUpload)) {
                 skippedDuplicates++;
                 continue;
             }
             freshRows.add(parsed.get(index));
-            freshHashes.add(hash);
-        }
-        List<MlPredictionClient.Input> input = new java.util.ArrayList<>();
-        for (int index = 0; index < freshRows.size(); index++) {
-            var row = freshRows.get(index);
-            if (!"income".equalsIgnoreCase(row.direction())) {
-                input.add(new MlPredictionClient.Input(row.description(), row.amount(), row.date()));
-            }
+            freshHashes.add(allowDuplicates && (duplicate || repeatedInUpload)
+                    ? sha256(hash + "\\nmanual-duplicate\\n" + java.util.UUID.randomUUID()) : hash);
         }
         if (freshRows.isEmpty()) {
             return new UploadResponse(0, skippedDuplicates, List.of());
+        }
+        List<MlPredictionClient.Input> input = new java.util.ArrayList<>();
+        List<String> payeeKeys = freshRows.stream().map(row -> PayeeNormalizer.normalizePayee(row.description()))
+                .filter(key -> !key.isBlank()).distinct().toList();
+        java.util.Map<String, UserPayeeRule> memories = payeeKeys.isEmpty() ? java.util.Map.of()
+                : payeeRules.findAllByUser_IdAndPayeeKeyIn(user.getId(), payeeKeys).stream()
+                .collect(java.util.stream.Collectors.toMap(UserPayeeRule::getPayeeKey, rule -> rule));
+        for (int index = 0; index < freshRows.size(); index++) {
+            var row = freshRows.get(index);
+            String key = PayeeNormalizer.normalizePayee(row.description());
+            UserPayeeRule memory = memories.get(key);
+            if (!"income".equalsIgnoreCase(row.direction()) && memory == null) {
+                input.add(new MlPredictionClient.Input(row.description(), row.amount(), row.date()));
+            }
         }
         List<MlPredictionClient.Prediction> predictions = input.isEmpty()
                 ? List.of() : mlClient.predict(input);
@@ -86,23 +101,41 @@ public class TransactionService {
             TransactionStatus status;
             String cleaned;
             BigDecimal confidence;
+            String source;
             if ("income".equalsIgnoreCase(row.direction())) {
                 category = categories.findByNameIgnoreCase("Income").orElse(null);
                 status = TransactionStatus.AUTO;
                 cleaned = row.description();
                 confidence = BigDecimal.ONE;
+                source = "model";
             } else {
-                var prediction = predictions.get(predictionIndex++);
-                status = parseStatus(prediction.status());
-                category = categories.findByNameIgnoreCase(prediction.category()).orElse(null);
-                if (category == null) status = TransactionStatus.UNVERIFIED;
-                cleaned = prediction.cleaned_description() == null
-                        ? row.description() : prediction.cleaned_description();
-                confidence = prediction.confidence() == null
-                        ? BigDecimal.ZERO : prediction.confidence().max(BigDecimal.ZERO).min(BigDecimal.ONE);
+                UserPayeeRule memory = memories.get(PayeeNormalizer.normalizePayee(row.description()));
+                if (memory != null) {
+                    category = memory.getCategory();
+                    cleaned = row.description();
+                    if (memory.getTimesConfirmed() >= 2) {
+                        status = TransactionStatus.AUTO;
+                        confidence = BigDecimal.ONE;
+                        source = "remembered";
+                    } else {
+                        status = TransactionStatus.UNVERIFIED;
+                        confidence = new BigDecimal("0.7000");
+                        source = "suggested";
+                    }
+                } else {
+                    var prediction = predictions.get(predictionIndex++);
+                    status = parseStatus(prediction.status());
+                    category = categories.findByNameIgnoreCase(prediction.category()).orElse(null);
+                    if (category == null) status = TransactionStatus.UNVERIFIED;
+                    cleaned = prediction.cleaned_description() == null
+                            ? row.description() : prediction.cleaned_description();
+                    confidence = prediction.confidence() == null
+                            ? BigDecimal.ZERO : prediction.confidence().max(BigDecimal.ZERO).min(BigDecimal.ONE);
+                    source = "model";
+                }
             }
             saved.add(new Transaction(user, row.description(), cleaned, row.amount(), row.direction(), row.date(),
-                    category, confidence, status, freshHashes.get(index)));
+                    category, confidence, status, freshHashes.get(index), source));
         }
         return new UploadResponse(saved.size(), skippedDuplicates,
                 transactions.saveAll(saved).stream().map(TransactionResponse::from).toList());
@@ -117,10 +150,31 @@ public class TransactionService {
     @Transactional(readOnly = true)
     public List<TransactionResponse> reviewQueue(Long userId) {
         Long id = requireUserId(userId);
-        return java.util.stream.Stream.of(
-                transactions.findAllByUser_IdAndStatusOrderByTxnDateDesc(id, TransactionStatus.SOFT),
-                transactions.findAllByUser_IdAndStatusOrderByTxnDateDesc(id, TransactionStatus.UNVERIFIED))
-                .flatMap(List::stream).map(TransactionResponse::from).toList();
+        // Medium-confidence predictions already have a category suggestion and
+        // remain editable from History. Reserve Review for transactions that
+        // the model could not verify.
+        return transactions.findAllByUser_IdAndStatusOrderByTxnDateDesc(id, TransactionStatus.UNVERIFIED)
+                .stream().map(TransactionResponse::from).toList();
+    }
+
+    @Transactional
+    public ReviewClearResponse clearReviewQueue(Long userId) {
+        Long id = requireUserId(userId);
+        List<Transaction> pending = transactions.findAllByUser_IdAndStatusOrderByTxnDateDesc(
+                id, TransactionStatus.UNVERIFIED);
+        if (pending.isEmpty()) return new ReviewClearResponse(0);
+        Category fallback = categories.findByNameIgnoreCase("Other")
+                .orElseThrow(() -> new ApiException(HttpStatus.INTERNAL_SERVER_ERROR,
+                        "Default category is unavailable"));
+        pending.forEach(transaction -> {
+            boolean hadSuggestedCategory = transaction.getCategory() != null;
+            transaction.confirmSuggestion(fallback);
+            if (hadSuggestedCategory) {
+                remember(transaction.getUserId(), transaction.getRawDescription(), transaction.getCategory());
+            }
+        });
+        transactions.saveAll(pending);
+        return new ReviewClearResponse(pending.size());
     }
 
     @Transactional
@@ -133,7 +187,21 @@ public class TransactionService {
         Category category = categories.findById(categoryId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Category not found"));
         transaction.correct(category);
+        remember(transaction.getUserId(), transaction.getRawDescription(), category);
         return TransactionResponse.from(transaction);
+    }
+
+    private void remember(Long userId, String description, Category category) {
+        String key = PayeeNormalizer.normalizePayee(description);
+        if (key.isBlank()) return;
+        UserPayeeRule rule = payeeRules.findByUser_IdAndPayeeKey(userId, key).orElse(null);
+        if (rule == null) {
+            User user = requireUser(userId);
+            payeeRules.save(new UserPayeeRule(user, key, category));
+        } else {
+            rule.confirm(category);
+            payeeRules.save(rule);
+        }
     }
 
     @Transactional(readOnly = true)

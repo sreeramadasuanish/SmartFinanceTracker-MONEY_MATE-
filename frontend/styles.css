@@ -153,6 +153,7 @@ h1 { margin-bottom: 4px; font-size: 26px; font-weight: 700; line-height: 1.25; l
   white-space: nowrap;
 }
 .button:hover { background: var(--link); color: var(--on-primary); }
+.button[hidden] { display: none; }
 .button-secondary { border-color: var(--border); background: var(--card); color: var(--text); }
 .button-secondary:hover { background: var(--soft); color: var(--text); }
 .text-link { border: 0; background: transparent; color: var(--link); font-size: 13px; font-weight: 700; text-decoration: none; }
@@ -239,6 +240,8 @@ h1 { margin-bottom: 4px; font-size: 26px; font-weight: 700; line-height: 1.25; l
 
 .upload-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(230px, .8fr); align-items: start; gap: 16px; }
 .upload-panel { padding: 20px; }
+.duplicate-import-option { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 650; }
+.duplicate-import-option input { width: 16px; height: 16px; accent-color: var(--link); }
 .drop-zone { display: grid; justify-items: center; padding: 44px 20px; border: 1px dashed var(--muted); border-radius: 12px; background: var(--bg); text-align: center; }
 .drop-zone.is-dragging { border-color: var(--accent); background: var(--soft); }
 .upload-icon, .round-icon { display: grid; width: 40px; height: 40px; margin-bottom: 12px; place-items: center; border-radius: 12px; background: var(--soft); color: var(--link); font-size: 20px; }
@@ -350,6 +353,10 @@ body.mode-simple h1 { font-size: 30px; }
 body.mode-simple .stat-value { font-size: 30px; }
 body.theme-high-contrast { color-scheme: dark; --bg: Canvas; --card: Canvas; --border: CanvasText; --soft: Canvas; --text: CanvasText; --muted: CanvasText; --primary: CanvasText; --on-primary: Canvas; --link: LinkText; --accent: Highlight; }
 .page-footer span { color: inherit; }
+.payee-memory-badge { display: inline-flex; align-items: center; margin-left: 6px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); background: var(--soft); font-size: 10px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.payee-memory-remembered { color: #08785f; border-color: color-mix(in srgb, #08785f 28%, var(--border)); background: color-mix(in srgb, #08785f 8%, var(--card)); }
+.payee-memory-suggested { color: #8a5b00; border-color: color-mix(in srgb, #8a5b00 28%, var(--border)); background: color-mix(in srgb, #8a5b00 8%, var(--card)); }
+.payee-memory-note { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
 
 @media (max-width: 1100px) {
   .main-content { padding-right: 24px; padding-left: 24px; }

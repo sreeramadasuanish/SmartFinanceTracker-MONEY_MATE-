@@ -26,6 +26,9 @@ services:
     environment:
       MODEL_PATH: /app/MLproject/models/moneymate_decision_tree.joblib
       TRAIN_SAMPLES: "1200"
+      TRAINING_DATA_PATH: ${TRAINING_DATA_PATH:-}
+    volumes:
+      - ./data:/app/data:ro
     ports:
       - "8000:8000"
     healthcheck:
@@ -45,7 +48,7 @@ services:
       SPRING_DATASOURCE_USERNAME: moneymate
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-moneymate}
       ML_SERVICE_URL: http://ml-service:8000
-      CORS_ALLOWED_ORIGINS: http://localhost:8080,http://127.0.0.1:8080,http://172.16.101.172:8080
+      CORS_ALLOWED_ORIGINS: http://localhost:8080,http://127.0.0.1:8080,http://172.16.101.172:8080,https://demonstrate-joy-careers-provision.trycloudflare.com
     depends_on:
       mysql:
         condition: service_healthy

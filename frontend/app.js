@@ -14,6 +14,7 @@ const state = {
   screen: "home",
   categories: [],
   file: null,
+  files: [],
   uploadBusy: false,
   insightsMonth: "",
   authUser: null,
@@ -276,7 +277,7 @@ const i18n = {
     "recent-transactions": "Recent transactions", "view-all": "View all", "budget-status": "Budgets",
     "based-on-transactions": "Based on available transactions", "recommendations": "Recommendations",
     "recommendation-disclaimer": "Based on your recorded spending and saved budgets. These are planning suggestions, not guarantees.",
-    "upload-title": "Upload transactions", "upload-subtitle": "Select one bank CSV. Date, description and amount are imported; other columns are ignored.",
+    "upload-title": "Upload transactions", "upload-subtitle": "Upload a CSV, Excel workbook, or text-based PDF bank statement. Review and correct categories any time.",
     "drop-csv": "Drop your CSV here", "or-choose-file": "or choose a file from your device", "choose-csv": "Choose CSV",
     "csv-limit": "CSV only · up to 5 MB · 1,000 transactions", "match-columns": "Match your columns",
     "choose-columns": "Choose the columns that contain your transaction details.", "data-stays-yours": "Your data stays yours.",
@@ -284,8 +285,11 @@ const i18n = {
     "download-sample": "Download a sample bank CSV", "review-title": "Review queue",
     "review-subtitle": "Check suggested categories and correct any that are wrong.",
     "transactions-to-review": "Transactions to review", "loading-queue": "Loading your review queue…",
+    "clear-all-reviews": "Clear all reviews",
+    "clear-reviews-confirm": "Accept the suggested categories and clear all review items? Items without a category will be assigned Other.",
+    "reviews-cleared": "Cleared {count} review items.",
     "history-title": "Transaction history", "history-subtitle": "All imported transactions, in date order.",
-    "upload-csv": "Upload CSV", "all-transactions": "All transactions", "loading-transactions": "Loading your transactions…",
+    "upload-csv": "Upload statement", "all-transactions": "All transactions", "loading-transactions": "Loading your transactions…",
     "insights-title": "Spending insights", "insights-subtitle": "Explore category shares, exact amounts, and month-by-month spending trends.",
     "month": "Month", "spending-category": "Spending by category",
     "category-share-note": "Each slice shows this category’s share of monthly spending.",
@@ -374,7 +378,7 @@ const i18n = {
     "recent-transactions": "हाल के लेन-देन", "view-all": "सभी देखें", "budget-status": "बजट",
     "based-on-transactions": "उपलब्ध लेन-देन पर आधारित", "recommendations": "सुझाव",
     "recommendation-disclaimer": "आपके दर्ज खर्च और सहेजे गए बजट पर आधारित। ये योजना संबंधी सुझाव हैं, गारंटी नहीं।",
-    "upload-title": "लेन-देन अपलोड करें", "upload-subtitle": "एक बैंक CSV चुनें। तारीख, विवरण और राशि आयात होंगे; अन्य कॉलम अनदेखे रहेंगे।",
+    "upload-title": "लेन-देन अपलोड करें", "upload-subtitle": "CSV, Excel workbook या text-based PDF bank statement अपलोड करें। Categories की समीक्षा और सुधार कभी भी करें।",
     "drop-csv": "अपनी CSV यहां छोड़ें", "or-choose-file": "या अपने डिवाइस से फ़ाइल चुनें", "choose-csv": "CSV चुनें",
     "csv-limit": "केवल CSV · अधिकतम 5 MB · 1,000 लेन-देन", "match-columns": "कॉलम मिलाएं",
     "choose-columns": "अपने लेन-देन वाले कॉलम चुनें।", "data-stays-yours": "आपका डेटा आपका ही रहता है।",
@@ -382,7 +386,7 @@ const i18n = {
     "download-sample": "नमूना बैंक CSV डाउनलोड करें", "review-title": "समीक्षा सूची",
     "review-subtitle": "सुझाई गई श्रेणियां जांचें और गलत होने पर सुधारें।", "transactions-to-review": "समीक्षा के लिए लेन-देन",
     "loading-queue": "समीक्षा सूची लोड हो रही है…", "history-title": "लेन-देन इतिहास",
-    "history-subtitle": "सभी आयातित लेन-देन, तारीख के क्रम में।", "upload-csv": "CSV अपलोड करें",
+    "history-subtitle": "सभी आयातित लेन-देन, तारीख के क्रम में।", "upload-csv": "स्टेटमेंट अपलोड करें",
     "all-transactions": "सभी लेन-देन", "loading-transactions": "लेन-देन लोड हो रहे हैं…",
     "insights-title": "खर्च विश्लेषण", "insights-subtitle": "श्रेणी के हिस्से, सटीक राशि और मासिक खर्च का रुझान देखें।",
     "month": "महीना", "spending-category": "श्रेणी के अनुसार खर्च", "category-share-note": "हर खंड मासिक खर्च में इस श्रेणी का हिस्सा दिखाता है।",
@@ -469,7 +473,7 @@ const i18n = {
     "recent-transactions": "अलीकडील व्यवहार", "view-all": "सर्व पहा", "budget-status": "अंदाजपत्रके",
     "based-on-transactions": "उपलब्ध व्यवहारांवर आधारित", "recommendations": "सूचना",
     "recommendation-disclaimer": "नोंदवलेल्या खर्च आणि जतन केलेल्या अंदाजपत्रकांवर आधारित. हे नियोजनासाठीचे संकेत आहेत, हमी नाही.",
-    "upload-title": "व्यवहार अपलोड करा", "upload-subtitle": "एक बँक CSV निवडा. तारीख, वर्णन आणि रक्कम आयात होतील; इतर स्तंभ दुर्लक्षित राहतील.",
+    "upload-title": "व्यवहार अपलोड करा", "upload-subtitle": "CSV, Excel workbook किंवा text-based PDF bank statement अपलोड करा. Categories तपासा आणि कधीही दुरुस्त करा.",
     "drop-csv": "तुमची CSV येथे टाका", "or-choose-file": "किंवा डिव्हाइसवरून फाइल निवडा", "choose-csv": "CSV निवडा",
     "csv-limit": "फक्त CSV · कमाल 5 MB · 1,000 व्यवहार", "match-columns": "स्तंभ जुळवा",
     "choose-columns": "व्यवहाराची माहिती असलेले स्तंभ निवडा.", "data-stays-yours": "तुमचा डेटा तुमचाच राहतो.",
@@ -477,7 +481,7 @@ const i18n = {
     "download-sample": "नमुना बँक CSV डाउनलोड करा", "review-title": "पुनरावलोकन यादी",
     "review-subtitle": "सुचवलेल्या श्रेणी तपासा आणि चुकीच्या असल्यास दुरुस्त करा.", "transactions-to-review": "पुनरावलोकनासाठी व्यवहार",
     "loading-queue": "पुनरावलोकन यादी लोड होत आहे…", "history-title": "व्यवहार इतिहास",
-    "history-subtitle": "तारीख क्रमानुसार सर्व आयात केलेले व्यवहार.", "upload-csv": "CSV अपलोड करा",
+    "history-subtitle": "तारीख क्रमानुसार सर्व आयात केलेले व्यवहार.", "upload-csv": "स्टेटमेंट अपलोड करा",
     "all-transactions": "सर्व व्यवहार", "loading-transactions": "व्यवहार लोड होत आहेत…",
     "insights-title": "खर्च विश्लेषण", "insights-subtitle": "श्रेणीतील हिस्सा, अचूक रक्कम आणि महिन्यानुसार खर्चाचा कल पाहा.",
     "month": "महिना", "spending-category": "श्रेणीनुसार खर्च", "category-share-note": "प्रत्येक भाग मासिक खर्चातील त्या श्रेणीचा हिस्सा दाखवतो.",
@@ -564,7 +568,7 @@ const i18n = {
     "recent-transactions": "ಇತ್ತೀಚಿನ ವಹಿವಾಟುಗಳು", "view-all": "ಎಲ್ಲವನ್ನೂ ನೋಡಿ", "budget-status": "ಬಜೆಟ್‌ಗಳು",
     "based-on-transactions": "ಲಭ್ಯವಿರುವ ವಹಿವಾಟುಗಳನ್ನು ಆಧರಿಸಿದೆ", "recommendations": "ಸಲಹೆಗಳು",
     "recommendation-disclaimer": "ನಿಮ್ಮ ದಾಖಲಿಸಿದ ಖರ್ಚು ಮತ್ತು ಉಳಿಸಿದ ಬಜೆಟ್‌ಗಳನ್ನು ಆಧರಿಸಿದೆ. ಇವು ಯೋಜನಾ ಸಲಹೆಗಳು, ಖಾತರಿಯಲ್ಲ.",
-    "upload-title": "ವಹಿವಾಟುಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ", "upload-subtitle": "ಒಂದು ಬ್ಯಾಂಕ್ CSV ಆಯ್ಕೆಮಾಡಿ. ದಿನಾಂಕ, ವಿವರಣೆ ಮತ್ತು ಮೊತ್ತವನ್ನು ಆಮದು ಮಾಡಲಾಗುತ್ತದೆ; ಇತರ ಕಾಲಮ್‌ಗಳನ್ನು ನಿರ್ಲಕ್ಷಿಸಲಾಗುತ್ತದೆ.",
+    "upload-title": "ವಹಿವಾಟುಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ", "upload-subtitle": "CSV, Excel workbook ಅಥವಾ text-based PDF bank statement ಅಪ್‌ಲೋಡ್ ಮಾಡಿ. ವರ್ಗಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಸರಿಪಡಿಸಿ.",
     "drop-csv": "ನಿಮ್ಮ CSV ಅನ್ನು ಇಲ್ಲಿ ಬಿಡಿ", "or-choose-file": "ಅಥವಾ ನಿಮ್ಮ ಸಾಧನದಿಂದ ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ", "choose-csv": "CSV ಆಯ್ಕೆಮಾಡಿ",
     "csv-limit": "CSV ಮಾತ್ರ · ಗರಿಷ್ಠ 5 MB · 1,000 ವಹಿವಾಟುಗಳು", "match-columns": "ಕಾಲಮ್‌ಗಳನ್ನು ಹೊಂದಿಸಿ",
     "choose-columns": "ವಹಿವಾಟಿನ ವಿವರಗಳಿರುವ ಕಾಲಮ್‌ಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ.", "data-stays-yours": "ನಿಮ್ಮ ಡೇಟಾ ನಿಮ್ಮದೇ.",
@@ -572,7 +576,7 @@ const i18n = {
     "download-sample": "ಮಾದರಿ ಬ್ಯಾಂಕ್ CSV ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ", "review-title": "ಪರಿಶೀಲನೆ ಪಟ್ಟಿ",
     "review-subtitle": "ಸೂಚಿಸಿದ ವರ್ಗಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ತಪ್ಪಿದ್ದರೆ ಸರಿಪಡಿಸಿ.", "transactions-to-review": "ಪರಿಶೀಲಿಸಬೇಕಾದ ವಹಿವಾಟುಗಳು",
     "loading-queue": "ಪರಿಶೀಲನೆ ಪಟ್ಟಿ ಲೋಡ್ ಆಗುತ್ತಿದೆ…", "history-title": "ವಹಿವಾಟಿನ ಇತಿಹಾಸ",
-    "history-subtitle": "ದಿನಾಂಕದ ಕ್ರಮದಲ್ಲಿರುವ ಎಲ್ಲಾ ಆಮದು ಮಾಡಿದ ವಹಿವಾಟುಗಳು.", "upload-csv": "CSV ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+    "history-subtitle": "ದಿನಾಂಕದ ಕ್ರಮದಲ್ಲಿರುವ ಎಲ್ಲಾ ಆಮದು ಮಾಡಿದ ವಹಿವಾಟುಗಳು.", "upload-csv": "ಸ್ಟೇಟ್‌ಮೆಂಟ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
     "all-transactions": "ಎಲ್ಲಾ ವಹಿವಾಟುಗಳು", "loading-transactions": "ವಹಿವಾಟುಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ…",
     "insights-title": "ಖರ್ಚಿನ ವಿಶ್ಲೇಷಣೆ", "insights-subtitle": "ವರ್ಗದ ಪಾಲು, ನಿಖರ ಮೊತ್ತ ಮತ್ತು ತಿಂಗಳ ಖರ್ಚಿನ ಪ್ರವೃತ್ತಿಗಳನ್ನು ನೋಡಿ.",
     "month": "ತಿಂಗಳು", "spending-category": "ವರ್ಗದ ಪ್ರಕಾರ ಖರ್ಚು", "category-share-note": "ಪ್ರತಿ ತುಂಡು ಮಾಸಿಕ ಖರ್ಚಿನಲ್ಲಿ ಈ ವರ್ಗದ ಪಾಲನ್ನು ತೋರಿಸುತ್ತದೆ.",
@@ -659,7 +663,7 @@ const i18n = {
     "recent-transactions": "ఇటీవలి లావాదేవీలు", "view-all": "అన్నీ చూడండి", "budget-status": "బడ్జెట్లు",
     "based-on-transactions": "అందుబాటులో ఉన్న లావాదేవీల ఆధారంగా", "recommendations": "సిఫార్సులు",
     "recommendation-disclaimer": "మీరు నమోదు చేసిన ఖర్చులు, సేవ్ చేసిన బడ్జెట్ల ఆధారంగా. ఇవి ప్రణాళిక సూచనలు మాత్రమే, హామీలు కావు.",
-    "upload-title": "లావాదేవీలను అప్‌లోడ్ చేయండి", "upload-subtitle": "ఒక బ్యాంక్ CSV ఎంచుకోండి. తేదీ, వివరణ, మొత్తం దిగుమతి అవుతాయి; ఇతర కాలమ్‌లు పట్టించుకోబడవు.",
+    "upload-title": "లావాదేవీలను అప్‌లోడ్ చేయండి", "upload-subtitle": "CSV, Excel workbook లేదా text-based PDF bank statement అప్‌లోడ్ చేయండి. Categories తనిఖీ చేసి సరిచేయండి.",
     "drop-csv": "మీ CSVని ఇక్కడ వదలండి", "or-choose-file": "లేదా మీ పరికరం నుంచి ఫైల్ ఎంచుకోండి", "choose-csv": "CSV ఎంచుకోండి",
     "csv-limit": "CSV మాత్రమే · గరిష్టంగా 5 MB · 1,000 లావాదేవీలు", "match-columns": "కాలమ్‌లను సరిపోల్చండి",
     "choose-columns": "మీ లావాదేవీ వివరాలున్న కాలమ్‌లను ఎంచుకోండి.", "data-stays-yours": "మీ డేటా మీ వద్దే ఉంటుంది.",
@@ -667,7 +671,7 @@ const i18n = {
     "download-sample": "నమూనా బ్యాంక్ CSVని డౌన్‌లోడ్ చేయండి", "review-title": "సమీక్ష జాబితా",
     "review-subtitle": "సూచించిన వర్గాలను తనిఖీ చేసి తప్పుగా ఉంటే సరిచేయండి.", "transactions-to-review": "సమీక్షించాల్సిన లావాదేవీలు",
     "loading-queue": "సమీక్ష జాబితా లోడ్ అవుతోంది…", "history-title": "లావాదేవీల చరిత్ర",
-    "history-subtitle": "తేదీ క్రమంలో దిగుమతి చేసిన అన్ని లావాదేవీలు.", "upload-csv": "CSV అప్‌లోడ్ చేయండి",
+    "history-subtitle": "తేదీ క్రమంలో దిగుమతి చేసిన అన్ని లావాదేవీలు.", "upload-csv": "స్టేట్‌మెంట్ అప్‌లోడ్ చేయండి",
     "all-transactions": "అన్ని లావాదేవీలు", "loading-transactions": "లావాదేవీలు లోడ్ అవుతున్నాయి…",
     "insights-title": "ఖర్చుల విశ్లేషణ", "insights-subtitle": "వర్గాల వాటాలు, ఖచ్చితమైన మొత్తాలు, నెలవారీ ఖర్చు ధోరణులను చూడండి.",
     "month": "నెల", "spending-category": "వర్గం వారీగా ఖర్చు", "category-share-note": "ప్రతి భాగం నెలవారీ ఖర్చులో ఈ వర్గం వాటాను చూపుతుంది.",
@@ -822,6 +826,10 @@ async function request(path, options = {}) {
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 15000);
   const method = String(options.method || "GET").toUpperCase();
+  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)
+      && (!state.csrfHeaderName || !state.csrfToken)) {
+    await loadCsrfToken(true);
+  }
   const headers = {
     ...(options.body instanceof FormData
       ? {}
@@ -850,7 +858,7 @@ async function request(path, options = {}) {
       throw new Error("The request timed out. Check that SmartFinanceTracker is running, then try again.");
     }
     throw new Error(
-      "Cannot connect to SmartFinanceTracker backend. Check that Spring Boot is running on port 8081."
+      "Cannot connect to SmartFinanceTracker. Refresh the page and make sure the app is running."
     );
   } finally {
     window.clearTimeout(timeoutId);
@@ -867,6 +875,15 @@ async function request(path, options = {}) {
   }
 
   if (!response.ok) {
+    if (response.status === 403 && !options._csrfRetried
+        && /verification failed|csrf|token/i.test(body?.message || "")) {
+      state.csrfHeaderName = "";
+      state.csrfToken = "";
+      await loadCsrfToken(true);
+      const retryOptions = { ...options, _csrfRetried: true };
+      delete retryOptions.signal;
+      return request(path, retryOptions);
+    }
     if (response.status === 401 && state.authUser) {
       window.location.reload();
     }
@@ -902,14 +919,14 @@ function setAuthMode(mode) {
   $("#auth-name").required = registering;
   $("#auth-password-hint").hidden = !registering;
   $("#auth-password").autocomplete = registering ? "new-password" : "current-password";
-  $("#auth-password").minLength = registering ? 12 : 0;
+  $("#auth-password").minLength = registering ? 8 : 0;
   $("#auth-title").textContent = registering ? "Create your account" : "Welcome back";
   $("#auth-description").textContent = registering
-    ? "Create a private workspace for your transactions and budgets."
-    : "Sign in to view your private financial workspace.";
+    ? "Create an account to track your transactions and budgets."
+    : "Sign in to your private finance workspace.";
   $("#auth-submit").textContent = registering ? "Create account" : "Sign in";
-  $("#auth-switch-copy").textContent = registering ? "Already have an account?" : "New here?";
-  $("#auth-mode-toggle").textContent = registering ? "Sign in" : "Create an account";
+  $("#auth-switch-copy").textContent = registering ? "Already have an account?" : "New to SmartFinanceTracker?";
+  $("#auth-mode-toggle").textContent = registering ? "Sign in" : "Create account";
   $("#auth-error").hidden = true;
   $("#auth-error").textContent = "";
 }
@@ -1491,8 +1508,7 @@ function transactionRow(item) {
 }
 
 async function loadHistory() {
-  const transactions =
-    await request("/transactions");
+  const [transactions] = await Promise.all([request("/transactions"), ensureCategories()]);
 
   $("#history-total").textContent =
     `${transactions.length.toLocaleString(
@@ -1506,6 +1522,7 @@ async function loadHistory() {
           false
         )
       : `         <p class="empty-state">${escapeHtml(t("history-empty"))}</p>`;
+  bindCategoryCorrectionForms();
 }
 
 function transactionTable(
@@ -1523,7 +1540,7 @@ function transactionTable(
             <th scope="col">${escapeHtml(t("amount"))}</th>
             <th scope="col">${escapeHtml(t("confidence"))}</th>
             <th scope="col">
-              ${escapeHtml(review ? t("your-choice") : t("status"))}
+              ${escapeHtml(review ? t("your-choice") : "Edit category")}
             </th>
           </tr>
         </thead>
@@ -1539,6 +1556,10 @@ function transactionTable(
       );
     const isTransferSuggestion =
       String(item.categoryName || "").trim().toLowerCase() === "transfer";
+    const source = String(item.categorizationSource || "model").toLowerCase();
+    const sourceLabel = source === "remembered" ? "Remembered"
+      : source === "suggested" ? "Suggested" : "Model";
+    const sourceBadge = `<span class="payee-memory-badge payee-memory-${escapeHtml(source)}">${sourceLabel}</span>`;
 
     return `
       <tr>
@@ -1559,6 +1580,8 @@ function transactionTable(
             localizedCategoryName(item.categoryName) ||
             t("uncategorized")
           )}
+          ${sourceBadge}
+          ${review && source === "suggested" ? `<small class="payee-memory-note">Suggested from your earlier choice</small>` : ""}
         </td>
 
         <td>
@@ -1609,15 +1632,12 @@ function transactionTable(
 
                 </form>
               `
-              : `
-                <span
-                  class="status-pill status-${escapeHtml(
-                    item.status
-                  )}">
-                  ${escapeHtml(
-                    localizedStatus(item.status)
-                  )}
-                </span>
+          : `
+                <form class="review-controls" data-id="${Number(item.id)}">
+                  <label class="sr-only" for="category-${Number(item.id)}">${escapeHtml(t("correct-category-for"))} ${escapeHtml(item.rawDescription)}</label>
+                  <select id="category-${Number(item.id)}" name="categoryId" required>${categoryOptions(item.categoryId)}</select>
+                  <button class="button button-secondary" type="submit">${escapeHtml(t("save"))}</button>
+                </form>
               `
           }
         </td>
@@ -1698,6 +1718,27 @@ async function loadReview() {
     reviewCount.hidden = items.length === 0;
   }
 
+  const clearButton = $("#clear-review-button");
+  if (clearButton) {
+    clearButton.hidden = items.length === 0;
+    if (!clearButton.dataset.bound) {
+      clearButton.dataset.bound = "true";
+      clearButton.addEventListener("click", async () => {
+        if (!window.confirm(t("clear-reviews-confirm"))) return;
+        clearButton.disabled = true;
+        try {
+          const result = await request("/review-queue/clear", { method: "POST" });
+          announce(t("reviews-cleared").replace("{count}", Number(result?.cleared || 0).toLocaleString(locale())));
+          await Promise.all([loadReview(), loadHistory(), loadHome()]);
+        } catch (error) {
+          announce(error.message, true);
+        } finally {
+          clearButton.disabled = false;
+        }
+      });
+    }
+  }
+
   $("#review-list").innerHTML =
     items.length
       ? transactionTable(
@@ -1708,6 +1749,10 @@ async function loadReview() {
            ${escapeHtml(t("all-caught-up"))}
          </p>`;
 
+  bindCategoryCorrectionForms();
+}
+
+function bindCategoryCorrectionForms() {
   $$(".review-controls")
     .forEach(form => {
       form.addEventListener(
@@ -1749,10 +1794,7 @@ async function loadReview() {
 
             announce(t("save-category"));
 
-            await Promise.all([
-              loadReview(),
-              loadHome()
-            ]);
+            await Promise.all([loadReview(), loadHistory(), loadHome()]);
           } catch (error) {
             announce(
               error.message,
@@ -2499,7 +2541,7 @@ function populateMapping(
     false;
 }
 
-async function sendUpload(
+async function uploadSingleFile(
   mapping = null
 ) {
   if (
@@ -2509,15 +2551,8 @@ async function sendUpload(
     return;
   }
 
-  if (
-    !state.file.name
-      .toLowerCase()
-      .endsWith(".csv")
-  ) {
-    announce(
-      "Choose a .csv file to continue.",
-      true
-    );
+  if (!/\.(csv|xls|xlsx|pdf)$/i.test(state.file.name)) {
+    announce("Choose a CSV, Excel (.xls/.xlsx), or PDF statement.", true);
     return;
   }
 
@@ -2591,6 +2626,7 @@ async function sendUpload(
     "file",
     state.file
   );
+  if ($("#allow-duplicates")?.checked) form.append("allowDuplicates", "true");
 
   if (mapping) {
     Object.entries(
@@ -2662,6 +2698,7 @@ async function sendUpload(
     );
 
     await loadHome();
+    return { ok: true, imported, skipped };
   } catch (error) {
     $("#upload-progress")
       .hidden = true;
@@ -2683,18 +2720,12 @@ async function sendUpload(
         .test(error.message) &&
       state.file
     ) {
-      const text =
-        await state.file.text();
-
-      populateMapping(
-        parseCsvHeader(
-          text.split(
-            /\r?\n/,
-            1
-          )[0] || ""
-        )
-      );
+      if (/\.csv$/i.test(state.file.name)) {
+        const text = await state.file.text();
+        populateMapping(parseCsvHeader(text.split(/\r?\n/, 1)[0] || ""));
+      }
     }
+    return { ok: false, message: error.message };
   } finally {
     window.clearInterval(
       timer
@@ -2704,10 +2735,35 @@ async function sendUpload(
   }
 }
 
-function selectFile(file) {
-  if (!file) return;
+async function sendUpload(mapping = null) {
+  if (state.uploadBusy) return;
+  const files = mapping && state.file ? [state.file] : state.files;
+  if (!files.length) return;
+  const invalid = files.find(file => !/\.(csv|xls|xlsx|pdf)$/i.test(file.name));
+  if (invalid) { announce(`${invalid.name}: choose a CSV, Excel, or PDF statement.`, true); return; }
+  const tooLarge = files.find(file => file.size > 5 * 1024 * 1024);
+  if (tooLarge) { announce(`${tooLarge.name} is larger than the 5 MB limit.`, true); return; }
+  let imported = 0, skipped = 0, completed = 0, failure = "";
+  for (const file of files) {
+    state.file = file;
+    const result = await uploadSingleFile(mapping && files.length === 1 ? mapping : null);
+    if (!result?.ok) { failure = `${file.name}: ${result?.message || "upload failed"}`; break; }
+    imported += result.imported; skipped += result.skipped; completed++;
+  }
+  if (!failure) state.files = [];
+  const summary = failure && completed === 0
+    ? `No transactions were added. ${failure}`
+    : `${imported} transactions added from ${completed} file(s).${skipped ? ` ${skipped} duplicate rows skipped.` : ""}${failure ? ` ${failure}` : ""}`;
+  $("#upload-result").textContent = summary;
+  $("#upload-result").hidden = false;
+  announce(summary, Boolean(failure));
+}
 
-  state.file = file;
+function selectFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  state.files = files;
+  state.file = files[0];
 
   $("#upload-result")
     .hidden = true;
@@ -2721,14 +2777,12 @@ function selectFile(file) {
   $("#drop-zone")
     .querySelector("h2")
     .textContent =
-    file.name;
+    files.length === 1 ? files[0].name : `${files.length} statement files selected`;
 
   $("#drop-zone")
     .querySelector("p")
     .textContent =
-    `${(
-      file.size / 1024
-    ).toFixed(1)} KB · ready to upload`;
+    `${(files.reduce((total, file) => total + file.size, 0) / 1024).toFixed(1)} KB total · uploads add to existing transactions`;
 
   sendUpload();
 }
@@ -2759,9 +2813,8 @@ function setupUpload() {
   input.addEventListener(
     "change",
     () => {
-      selectFile(
-        input.files[0]
-      );
+      selectFiles(input.files);
+      input.value = "";
     }
   );
 
@@ -2822,10 +2875,7 @@ function setupUpload() {
   zone.addEventListener(
     "drop",
     event => {
-      selectFile(
-        event.dataTransfer
-          .files[0]
-      );
+      selectFiles(event.dataTransfer.files);
     }
   );
 

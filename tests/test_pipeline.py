@@ -101,8 +101,8 @@ def test_training_metrics_model_persistence_and_cached_prediction(tmp_path) -> N
     assert set(metrics["labels"]) == set(transactions["category"])
 
     classifier = model.named_steps["classifier"]
-    assert classifier.max_depth == 8
-    assert classifier.min_samples_leaf == 5
+    assert classifier.C == 4.0
+    assert classifier.max_iter == 500
 
     assert sum(
         bucket["count"]
