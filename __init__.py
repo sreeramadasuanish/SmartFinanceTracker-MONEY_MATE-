@@ -1,1 +1,1 @@
-"""MoneyMate transaction categorization prototype."""
+"""SmartFinanceTracker transaction categorization package."""

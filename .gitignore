@@ -13,3 +13,17 @@ node_modules/
 *.bak
 *-demo.csv
 test-amount.csv
+0000.parquet
+personal_transactions.csv
+upi_train.csv
+upi_test.csv
+upi_narration_test_FINAL.csv
+handwritten_predictions.csv
+Budget.csv
+upi_all_labelled.csv
+predictions_person_P*.csv
+data/*
+!data/.gitkeep
+
+output/
+tmp/

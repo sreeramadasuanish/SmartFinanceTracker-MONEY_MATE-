@@ -35,12 +35,12 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ResponseEntity<Map<String, Object>> handleUploadSize(MaxUploadSizeExceededException error) {
-        return response(HttpStatus.PAYLOAD_TOO_LARGE, "CSV file exceeds the 5 MB upload limit");
+        return response(HttpStatus.PAYLOAD_TOO_LARGE, "Statement file exceeds the 5 MB upload limit");
     }
 
     @ExceptionHandler(MissingServletRequestPartException.class)
     ResponseEntity<Map<String, Object>> handleMissingUpload(MissingServletRequestPartException error) {
-        return response(HttpStatus.BAD_REQUEST, "Choose a CSV file to upload");
+        return response(HttpStatus.BAD_REQUEST, "Choose a CSV, Excel, or PDF statement to upload");
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

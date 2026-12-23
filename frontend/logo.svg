@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 56" role="img" aria-labelledby="logo-title">
+  <title id="logo-title">SmartFinanceTracker</title>
+  <g fill="none" stroke="#142b45" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="3" width="50" height="50" rx="4" stroke-width="2"/>
+    <path d="M37 38V23m-8 15V29m-8 9V34" stroke-width="2"/>
+  </g>
+  <text x="10" y="39" fill="#142b45" font-family="Arial, sans-serif" font-size="30" font-weight="700">₹</text>
+  <text x="64" y="36" fill="#142b45" font-family="Georgia, 'Times New Roman', serif" font-size="21" letter-spacing="-0.45">
+    <tspan font-weight="400">Smart</tspan><tspan font-weight="700">FinanceTracker</tspan>
+  </text>
+</svg>

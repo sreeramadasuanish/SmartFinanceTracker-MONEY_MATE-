@@ -1,4 +1,4 @@
-"""FastAPI application for MoneyMate transaction predictions."""
+"""FastAPI application for SmartFinanceTracker transaction predictions."""
 
 from __future__ import annotations
 
@@ -14,17 +14,19 @@ import pandas as pd
 from pydantic import BaseModel, Field
 from sklearn.pipeline import Pipeline
 
-from MLproject.generate_data import generate_synthetic_transactions
-from MLproject.jaccard_cache import JaccardCache
-from MLproject.preprocess import normalize_description
-from MLproject.router import classify_transaction
-from MLproject.train import train_model
+from generate_data import generate_synthetic_transactions
+from jaccard_cache import JaccardCache
+from preprocess import normalize_description
+from router import classify_transaction
+from train import train_model
+from training_data import load_training_data
 
 MODEL_PATH = Path(os.getenv(
     "MODEL_PATH",
     Path(__file__).resolve().parents[1] / "models" / "moneymate_decision_tree.joblib",
-))
+    ))
 TRAIN_SAMPLES = int(os.getenv("TRAIN_SAMPLES", "1200"))
+TRAINING_DATA_PATH = os.getenv("TRAINING_DATA_PATH", "").strip()
 _lock = RLock()
 _model: Pipeline | None = None
 _cache: JaccardCache[dict] = JaccardCache(threshold=0.85)
@@ -50,11 +52,13 @@ class RetrainRequest(BaseModel):
 
 
 def _train(transactions: list[dict] | None = None) -> Pipeline:
-    training_data = (
-        pd.DataFrame(transactions)
-        if transactions is not None
-        else generate_synthetic_transactions(n_samples=max(TRAIN_SAMPLES, 12))
-    )
+    if transactions is not None:
+        training_data = pd.DataFrame(transactions)
+    elif TRAINING_DATA_PATH:
+        paths = [path.strip() for path in TRAINING_DATA_PATH.split(",") if path.strip()]
+        training_data = load_training_data(paths)
+    else:
+        training_data = generate_synthetic_transactions(n_samples=max(TRAIN_SAMPLES, 12))
     model, _ = train_model(training_data, model_path=MODEL_PATH)
     return model
 
@@ -67,7 +71,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="MoneyMate ML Service", version="1.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="SmartFinanceTracker ML Service",
+    description="Transaction categorization and confidence routing for SmartFinanceTracker.",
+    version="1.0.0",
+    lifespan=lifespan,
+)
 
 
 @app.get("/health")
@@ -141,3 +150,64 @@ def retrain(request: RetrainRequest | None = None) -> dict[str, object]:
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return {"status": "retrained", "categories": categories}
+
+"""
+"""
+
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
+
+# Define input structure
+class AdvisorRequest(BaseModel):
+    monthly_income: float = Field(ge=0)
+    savings_goal: float = Field(ge=0)
+    total_budget: float = Field(ge=0)
+    current_spent: float = Field(ge=0)
+    category_spendings: dict[str, float] = Field(default_factory=dict)
+    category_budgets: dict[str, float] = Field(default_factory=dict)
+
+@app.post("/friendly-advice")
+def friendly_advice(request: AdvisorRequest) -> dict[str, object]:
+    remaining_budget = request.total_budget - request.current_spent
+    projected_savings = request.monthly_income - request.current_spent
+
+    if not any((request.monthly_income, request.savings_goal, request.total_budget,
+                request.current_spent, request.category_spendings)):
+        return {
+            "remainingBudget": 0,
+            "projectedSavings": 0,
+            "adviceList": [],
+        }
+
+    advice = []
+
+    # Check 1: Budget Alert
+    if request.total_budget > 0 and request.current_spent > request.total_budget:
+        over_budget = request.current_spent - request.total_budget
+        advice.append(f"Alert: You are ₹{over_budget:,.2f} over your overall monthly budget limit.")
+
+    for category, limit in request.category_budgets.items():
+        spent = request.category_spendings.get(category, 0)
+        if spent > limit:
+            advice.append(
+                f"{category} spending is ₹{spent - limit:,.2f} over its monthly budget."
+            )
+
+    # Check 2: Savings Goal Advice
+    if request.savings_goal > 0 and projected_savings < request.savings_goal:
+        deficit = request.savings_goal - projected_savings
+        advice.append(f"You are ₹{deficit:,.2f} short of your saved goals. Review non-essential expenses to get back on track.")
+    elif request.savings_goal > 0:
+        advice.append("Your recorded income and spending are on track with your saved goals.")
+
+    # Check 3: Category Spending Analysis
+    if request.category_spendings:
+        highest_cat = max(request.category_spendings, key=request.category_spendings.get)
+        highest_amt = request.category_spendings[highest_cat]
+        advice.append(f"Your highest recorded expense category is {highest_cat} at ₹{highest_amt:,.2f}.")
+
+    return {
+        "remainingBudget": round(remaining_budget, 2),
+        "projectedSavings": round(projected_savings, 2),
+        "adviceList": advice
+    }

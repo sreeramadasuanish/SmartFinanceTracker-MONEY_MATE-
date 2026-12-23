@@ -8,7 +8,6 @@ import local.moneymate.exception.ApiException;
 import local.moneymate.repository.BudgetRepository;
 import local.moneymate.repository.CategoryRepository;
 import local.moneymate.repository.UserRepository;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,21 +19,19 @@ public class BudgetService {
     private final BudgetRepository budgets;
     private final UserRepository users;
     private final CategoryRepository categories;
-    private final Long defaultUserId;
-    public BudgetService(BudgetRepository budgets, UserRepository users, CategoryRepository categories,
-                         @Value("${moneymate.default-user-id}") Long defaultUserId) {
-        this.budgets = budgets; this.users = users; this.categories = categories; this.defaultUserId = defaultUserId;
+    public BudgetService(BudgetRepository budgets, UserRepository users, CategoryRepository categories) {
+        this.budgets = budgets; this.users = users; this.categories = categories;
     }
 
     @Transactional(readOnly = true)
     public List<BudgetResponse> list(Long userId) {
-        return budgets.findAllByUser_Id(userId == null ? defaultUserId : userId)
+        return budgets.findAllByUser_Id(requireUserId(userId))
                 .stream().map(BudgetResponse::from).toList();
     }
 
     @Transactional
     public BudgetResponse save(BudgetRequest request, Long userId, Long categoryId) {
-        Long id = userId == null ? defaultUserId : userId;
+        Long id = requireUserId(userId);
         if (categoryId != null && !categoryId.equals(request.categoryId())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Path category and request category must match");
         }
@@ -54,9 +51,14 @@ public class BudgetService {
 
     @Transactional
     public void delete(Long categoryId, Long userId) {
-        Long id = userId == null ? defaultUserId : userId;
+        Long id = requireUserId(userId);
         BudgetId key = new BudgetId(id, categoryId);
         if (!budgets.existsById(key)) throw new ApiException(HttpStatus.NOT_FOUND, "Budget not found");
         budgets.deleteById(key);
+    }
+
+    private Long requireUserId(Long userId) {
+        if (userId == null) throw new ApiException(HttpStatus.UNAUTHORIZED, "Sign in to continue.");
+        return userId;
     }
 }
