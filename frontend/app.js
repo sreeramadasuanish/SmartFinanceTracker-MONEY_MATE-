@@ -935,6 +935,8 @@ function setAuthMode(mode) {
 function showAuthenticatedApp(user) {
   state.authUser = user;
   $("#profile-name").textContent = user.name;
+  $("#sidebar-name").textContent = user.name;
+  $("#sidebar-avatar").textContent = user.name.trim().charAt(0).toUpperCase() || "?";
   $("#profile-avatar").textContent = user.name.trim().charAt(0).toUpperCase() || "?";
   $("#profile-name-input").value = user.name;
   $("#profile-email").value = user.email;
@@ -3046,7 +3048,7 @@ function setupUpload() {
    ========================================================================== */
 
 document.addEventListener(
-  "DOMContentLoaded",
+  "sft-ready",
   () => {
     const todayLabel =
       $("#today-label");

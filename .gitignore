@@ -27,3 +27,19 @@ data/*
 
 output/
 tmp/
+
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# IDE files
+.idea/
+.vscode/
+
+# Dependencies
+node_modules/
+**/node_modules/
