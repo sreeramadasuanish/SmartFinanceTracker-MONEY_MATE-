@@ -31,7 +31,7 @@ def build_model(random_state: int = 42) -> Pipeline:
             (
                 "classifier",
                 LogisticRegression(
-                    C=4.0,
+                    C=4,
                     max_iter=500,
                     class_weight="balanced",
                     random_state=random_state,

@@ -53,6 +53,11 @@ public class TransactionController {
         return service.correct(id, request.categoryId(), user.getId());
     }
 
+    @DeleteMapping("/transactions/{id}")
+    public void delete(@PathVariable Long id, @AuthenticationPrincipal AppUserDetails user) {
+        service.delete(id, user.getId());
+    }
+
     @GetMapping("/insights")
     public InsightResponse insights(@AuthenticationPrincipal AppUserDetails user,
                                     @RequestParam(required = false) String month) {

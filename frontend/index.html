@@ -75,7 +75,7 @@
 
       <section class="screen is-visible" id="home-screen" aria-labelledby="home-title">
         <div class="page-heading">
-          <div><h1 id="home-title" data-i18n="home-title">Home</h1><p class="page-subtitle" data-i18n="home-subtitle">A summary of your spending, budgets and recent transactions.</p></div>
+          <div><h1 id="home-title" data-i18n="home-title">Home</h1><p class="page-subtitle" data-i18n="home-subtitle">A summary of your spending, budgets and recent transactions.</p></div><label class="month-picker-label" for="home-month">Month <select id="home-month" aria-label="Choose dashboard month"><option value="">Loading months…</option></select></label>
           <div class="page-heading-actions"><button class="button button-primary" data-go="upload" data-i18n="upload-transactions">Upload transactions</button><button class="profile-button" id="profile-open" type="button" aria-haspopup="dialog" aria-controls="profile-dialog" aria-label="Your profile" data-i18n-aria="your-profile"><span class="avatar" id="profile-avatar" aria-hidden="true">?</span><span class="profile-name" id="profile-name"></span></button></div>
         </div>
         <div class="stat-grid" aria-label="Financial summary">
@@ -144,7 +144,8 @@
 
       <section class="screen" id="review-screen" aria-labelledby="review-title" hidden>
         <div class="page-heading"><div><h1 id="review-title" data-i18n="review-title">Review queue</h1><p class="page-subtitle" data-i18n="review-subtitle">Check suggested categories and correct any that are wrong.</p></div></div>
-        <section class="panel table-panel"><div class="panel-heading"><h2 data-i18n="transactions-to-review">Transactions to review</h2><span id="queue-total" class="soft-pill">—</span></div><button id="clear-review-button" class="button button-secondary" type="button" data-i18n="clear-all-reviews" hidden>Clear all reviews</button><div id="review-list"><p class="loading-state" data-i18n="loading-queue">Loading your review queue…</p></div></section>
+        <section class="panel table-panel"><div class="panel-heading"><h2 data-i18n="transactions-to-review">Needs review</h2><span id="queue-total" class="soft-pill">—</span></div><button id="clear-review-button" class="button button-secondary" type="button" data-i18n="clear-all-reviews" hidden>Clear all reviews</button><div id="review-list"><p class="loading-state" data-i18n="loading-queue">Loading your review queue…</p></div></section>
+        <section class="panel table-panel"><div class="panel-heading"><h2>Reviewed / learning history</h2></div><div id="reviewed-history-list"><p class="loading-state">Loading reviewed transactions…</p></div></section>
       </section>
 
       <section class="screen" id="history-screen" aria-labelledby="history-title" hidden>

@@ -17,6 +17,7 @@ const state = {
   files: [],
   uploadBusy: false,
   insightsMonth: "",
+  homeMonth: "",
   authUser: null,
   csrfHeaderName: "",
   csrfToken: "",
@@ -1296,6 +1297,7 @@ function sumCategoryExpenses(transactions, month) {
 }
 
 function budgetPeriodTransactions(transactions, period, month) {
+  if (!month) return transactions;
   if (String(period).toLowerCase() !== "weekly") {
     return transactions.filter(item => String(item.txnDate || "").slice(0, 7) === month);
   }
@@ -1319,7 +1321,7 @@ async function loadHome() {
   ] = await Promise.allSettled([
     request("/transactions"),
     request("/review-queue"),
-    request("/insights"),
+    request(state.homeMonth && state.homeMonth !== "all" ? `/insights?month=${encodeURIComponent(state.homeMonth)}` : "/insights"),
     request("/budgets")
   ]);
 
@@ -1333,8 +1335,16 @@ async function loadHome() {
   const transactions = transactionsResult.value;
   const queue = queueResult.status === "fulfilled" ? queueResult.value : [];
   const insights = insightsResult.status === "fulfilled" ? insightsResult.value : {};
-  const month = insights.month || latestTransactionMonth(transactions);
-  const monthTransactions = transactions.filter(item => String(item.txnDate || "").slice(0, 7) === month);
+  const availableMonths = insights.availableMonths || [];
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  if (!state.homeMonth) state.homeMonth = availableMonths.includes(currentMonth) ? currentMonth : (insights.month || availableMonths[0] || "");
+  const monthPicker = $("#home-month");
+  if (monthPicker) {
+    monthPicker.innerHTML = `<option value="all">All time</option>${availableMonths.map(value => `<option value="${escapeHtml(value)}">${escapeHtml(formatMonth(value))}</option>`).join("")}`;
+    monthPicker.value = state.homeMonth || "all";
+  }
+  const month = state.homeMonth === "all" ? "" : state.homeMonth;
+  const monthTransactions = month ? transactions.filter(item => String(item.txnDate || "").slice(0, 7) === month) : transactions;
   const expenses = monthTransactions
     .filter(item => !isIncomeTransaction(item))
     .reduce((total, item) => total + Math.abs(Number(item.amount || 0)), 0);
@@ -1344,7 +1354,7 @@ async function loadHome() {
   const saved = income - expenses;
 
   $("#home-spend").textContent = money(expenses);
-  $("#home-spend-month").textContent = month ? `· ${formatMonth(month)}` : "";
+  $("#home-spend-month").textContent = month ? `· ${formatMonth(month)}` : "· All time";
   $("#home-income").textContent = `+${money(income)}`;
   $("#home-saved").textContent = `${saved < 0 ? "−" : ""}${money(Math.abs(saved))}`;
   $("#home-saved").closest(".stat-card").classList.toggle("is-negative", saved < 0);
@@ -1386,13 +1396,13 @@ async function loadHome() {
   }
   renderHomeRecommendations(
     recommendationsResult.status === "fulfilled" ? recommendationsResult.value : null,
-    transactions.length > 0,
+    monthTransactions.length > 0,
     recommendationsResult.status === "rejected" ? recommendationsResult.reason : null
   );
 
   $("#home-recent").innerHTML =
-    transactions.length
-      ? transactions
+    monthTransactions.length
+      ? monthTransactions
           .slice(0, 5)
           .map(transactionRow)
           .join("")
@@ -1522,7 +1532,13 @@ async function loadHistory() {
           false
         )
       : `         <p class="empty-state">${escapeHtml(t("history-empty"))}</p>`;
+  const learned = transactions.filter(item => String(item.categorizationSource || "").toLowerCase() === "remembered");
+  const historyContainer = $("#reviewed-history-list");
+  if (historyContainer) historyContainer.innerHTML = learned.length
+    ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Description</th><th>Learned category</th><th>Preference</th></tr></thead><tbody>${learned.map(item => `<tr><td>${escapeHtml(readableDate(item.txnDate))}</td><td>${escapeHtml(item.rawDescription)}</td><td>${escapeHtml(localizedCategoryName(item.categoryName))}</td><td>Learned for future matching transactions</td></tr>`).join("")}</tbody></table></div>`
+    : `<p class="empty-state">No reviewed transactions yet.</p>`;
   bindCategoryCorrectionForms();
+  bindTransactionDeletes();
 }
 
 function transactionTable(
@@ -1542,6 +1558,7 @@ function transactionTable(
             <th scope="col">
               ${escapeHtml(review ? t("your-choice") : "Edit category")}
             </th>
+            <th scope="col">Delete</th>
           </tr>
         </thead>
         <tbody>
@@ -1641,6 +1658,7 @@ function transactionTable(
               `
           }
         </td>
+        <td><button class="button button-secondary transaction-delete" type="button" data-id="${Number(item.id)}">Delete</button></td>
       </tr>
     `;
   }).join("");
@@ -1750,6 +1768,20 @@ async function loadReview() {
          </p>`;
 
   bindCategoryCorrectionForms();
+  bindTransactionDeletes();
+  await loadHistory();
+}
+
+function bindTransactionDeletes() {
+  $$(".transaction-delete").forEach(button => button.addEventListener("click", async () => {
+    if (!window.confirm("Delete this transaction? This cannot be undone.")) return;
+    button.disabled = true;
+    try {
+      await request(`/transactions/${Number(button.dataset.id)}`, { method: "DELETE" });
+      await Promise.all([loadReview(), loadHistory(), loadHome()]);
+      announce("Transaction deleted.");
+    } catch (error) { announce(error.message, true); button.disabled = false; }
+  }));
 }
 
 function bindCategoryCorrectionForms() {
@@ -2930,6 +2962,15 @@ function setupUpload() {
         });
       }
     );
+  }
+
+  const homeMonth = $("#home-month");
+  if (homeMonth && !homeMonth.dataset.bound) {
+    homeMonth.dataset.bound = "true";
+    homeMonth.addEventListener("change", event => {
+      state.homeMonth = event.target.value;
+      loadHome().catch(error => announce(error.message, true));
+    });
   }
 
   const budgetForm =

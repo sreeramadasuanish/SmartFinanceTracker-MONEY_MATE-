@@ -113,7 +113,7 @@ public class TransactionService {
                 if (memory != null) {
                     category = memory.getCategory();
                     cleaned = row.description();
-                    if (memory.getTimesConfirmed() >= 2) {
+                    if (memory.getTimesConfirmed() >= 1) {
                         status = TransactionStatus.AUTO;
                         confidence = BigDecimal.ONE;
                         source = "remembered";
@@ -188,7 +188,27 @@ public class TransactionService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Category not found"));
         transaction.correct(category);
         remember(transaction.getUserId(), transaction.getRawDescription(), category);
+        String key = PayeeNormalizer.normalizePayee(transaction.getRawDescription());
+        if (!key.isBlank()) {
+            List<Transaction> matching = transactions.findAllByUser_IdAndStatusOrderByTxnDateDesc(
+                    transaction.getUserId(), TransactionStatus.UNVERIFIED);
+            for (Transaction candidate : matching) {
+                if (!candidate.getId().equals(transaction.getId())
+                        && PayeeNormalizer.normalizePayee(candidate.getRawDescription()).equals(key)) {
+                    candidate.correct(category);
+                }
+            }
+        }
         return TransactionResponse.from(transaction);
+    }
+
+    @Transactional
+    public void delete(Long transactionId, Long userId) {
+        Transaction transaction = transactions.findById(transactionId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Transaction not found"));
+        if (!transaction.getUserId().equals(requireUserId(userId)))
+            throw new ApiException(HttpStatus.NOT_FOUND, "Transaction not found");
+        transactions.delete(transaction);
     }
 
     private void remember(Long userId, String description, Category category) {
