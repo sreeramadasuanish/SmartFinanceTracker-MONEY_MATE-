@@ -1,49 +1,31 @@
-# SmartFinanceTracker interface
+# SmartFinanceTracker frontend
 
-## Visual system
+## Structure
 
-The interface uses a light, restrained finance dashboard with generous
-whitespace, a 204px desktop sidebar, simple line icons, and reusable cards.
-The shared palette, typography, spacing, radii, and focus treatment are defined
-in the `:root` block in [`styles.css`](./styles.css).
+- `src/main.jsx` mounts the application.
+- `src/App.jsx` defines the workspace routes and connects the existing account integration.
+- `src/AccountElements.jsx` supplies the account presentation used by that integration.
+- `src/components/` contains the layout, dialogs, shared panels, and finance cards.
+- `src/pages/` contains the dashboard, upload, review, history, insights, and budget screens.
+- `src/services/finance.js` contains the financial API operations.
+- `src/hooks/` and `src/utils/` contain shared loading, formatting, and translation helpers.
+- `src/context.jsx` manages workspace notifications, preferences, and refresh state.
+- `app.js` retains the existing account integration and shared request transport.
+- `styles.css` contains the shared responsive visual system.
 
-| Token | Value |
+The workspace uses React Router and the existing `/api` paths. Vite forwards local development API requests to port 8081. The production image builds the Vite bundle and serves it with the existing Nginx configuration.
+
+## Commands
+
+Run from `frontend/`.
+
+| Command | Purpose |
 | --- | --- |
-| `--bg` | `#F6F7F9` |
-| `--card` | `#FFFFFF` |
-| `--border` | `#E5E8EC` |
-| `--soft` | `#EEF1F5` |
-| `--primary` | `#12263F` |
-| `--accent` | `#0E9F8E` |
-| `--link` | `#0B7F72` |
-| `--text` | `#111827` |
-| `--muted` | `#5B6676` |
-| `--good`, `--warn`, `--bad` | `#15803D`, `#D97706`, `#DC2626` |
+| `npm ci` | Install locked dependencies |
+| `npm run dev` | Start the Vite development server |
+| `npm run build` | Build production assets |
+| `npm test` | Check the retained JavaScript module syntax |
+| `npm run test:ui` | Test account presentation against the running Compose frontend |
+| `npm run test:components` | Test financial components using isolated test fixtures |
 
-Category colors are also CSS variables. Manrope is the primary font with a
-system fallback; amounts use tabular numerals. Cards use a 14px radius and a
-subtle border and shadow. Buttons and inputs have a visible two-pixel teal
-keyboard focus outline. The layout stacks below 860px.
-
-## Screens and behavior
-
-- **Sign in and registration:** an account is required to open the finance
-  workspace. The frontend uses the backend session cookie and CSRF token.
-- **Home:** spending excludes income, and summary values are calculated from
-  the signed-in account's imported transactions. Budget progress uses actual
-  transactions and saved limits. Empty accounts show empty states instead of
-  sample spending.
-- **Upload and Review Queue:** CSV uploads are account-scoped; uncertain
-  categories can be reviewed and corrected.
-- **Transaction History and Insights:** charts and tables use stored data;
-  income is excluded from expense totals.
-- **Budgets:** each account has its own category limits and progress.
-- **Recommendations:** suggestions use that account's recorded income,
-  expenses, monthly budgets, and dated goals. The current advisor is
-  rules-based, not generative AI, and does not invent a spending baseline.
-- **Settings:** English, Hindi, Marathi, Kannada, and Telugu are available.
-  Language, high contrast, simple mode, text size, and read-aloud preferences
-  are local to the browser.
-
-The interface is implemented in [`index.html`](./index.html),
-[`styles.css`](./styles.css), and [`app.js`](./app.js).
+The browser tests require Chrome. Component fixtures are used only by the separate Vite test configuration and are excluded from the production entry point.

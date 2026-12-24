@@ -574,3 +574,55 @@ body.theme-high-contrast { --bg: Canvas; --card: Canvas; --border: CanvasText; -
   .stat-label { padding-right: 36px; }
 }
 .sidebar-collapsed .sidebar-footer { display: block; }
+
+/* React workspace navigation and table controls */
+.nav-link, .button { text-decoration: none; }
+.table-filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
+.table-filters input { flex: 1 1 180px; }
+.table-panel + .table-panel { margin-top: 16px; }
+.stat-icon { padding: 7px; }
+@media (min-width: 861px) {
+  .app-shell.sidebar-collapsed { grid-template-columns: 76px minmax(0, 1fr); }
+  .sidebar-collapsed .sidebar { width: 76px; }
+  .sidebar-collapsed .sidebar-footer { display: block; }
+}
+@media (max-width: 860px) {
+  .app-shell.nav-open .sidebar { transform: none; visibility: visible; }
+}
+@media (max-width: 680px) {
+  .table-filters > * { width: 100%; }
+}
+
+/* Workspace proportions follow the reference screens. */
+:root { --sidebar-width: 208px; --card-radius: 14px; }
+.main-content { padding-inline: clamp(20px, 2.15vw, 38px); }
+.topbar { min-height: 62px; }
+.screen { padding-top: 24px; }
+h1 { font-size: clamp(28px, 2vw, 32px); }
+h2 { font-size: 18px; }
+.panel { padding: clamp(16px, 1.35vw, 22px); }
+.panel, .stat-card, .tip-card { box-shadow: 0 1px 3px #17334b0b; }
+.stat-card { min-height: 130px; padding: 18px 20px; }
+.stat-value { font-size: clamp(24px, 2vw, 32px); }
+.nav-link.is-active { background: #e8edf1; color: var(--text); }
+.nav-link.is-active .nav-icon { color: var(--link); }
+.brand { gap: 10px; }
+.brand-name { font-size: 13px; }
+.sidebar { padding-inline: 12px; }
+.content-grid { gap: 16px; }
+.transaction-row { padding-block: 13px; }
+.table-panel th { background: transparent; }
+.table-panel tbody tr:nth-child(even) { background: var(--bg); }
+.progress-track .progress-indeterminate {
+  width: 35%;
+  animation: upload-progress 1.3s ease-in-out infinite alternate;
+}
+@keyframes upload-progress { from { transform: translateX(0); } to { transform: translateX(185%); } }
+@media (prefers-reduced-motion: reduce) {
+  .progress-track .progress-indeterminate { animation: none; }
+}
+@media (max-width: 680px) {
+  .main-content { padding-inline: 14px; }
+  .stat-card { min-height: 108px; padding: 15px 18px; }
+  .screen { padding-top: 20px; }
+}
